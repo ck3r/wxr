@@ -1,0 +1,109 @@
+# wxr.fm Backlog
+
+_Last groomed: 2026-11-05_
+
+**Focus:** hobbyist weather stations and radio. Every priority call below asks
+whether the work moves us toward "my station + the airwaves around me" or is
+generic weather-app polish that any other app already does.
+
+**Decisions so far**
+- **US-only at launch, global-ready by design.** NWS is the primary source. Every
+  provider sits behind one adapter interface, so adding Open-Meteo / other countries
+  later is a new adapter rather than a rewrite (see "Global roadmap" below).
+- **Building our own station is part of the project.** It runs as a parallel hardware
+  track (H) and is the first "customer" for the ingest API.
+- **No accounts for now.** Stations pair with a secret station key; preferences live in localStorage.
+- **Monorepo** (`ck3r/wxr`): `site/`, `api/`, `docs/`, `prototypes/`.
+- **Cloudflare in front.** One Worker serves the site and `/api/*` from the same origin. GitHub Pages is a temporary bridge until the cutover (README).
+
+Priorities: **P0** = do now, blocks other work · **P1** = the core product ·
+**P2** = makes it nice and shareable · **P3** = later · **Icebox** = parked ideas.
+Size: S (≤ a day) · M (a few days) · L (a week or more).
+
+---
+
+## P0: Foundations
+
+| # | Item | Size | Status / notes |
+|---|---|---|---|
+| P0-1 | **Keep API keys out of git and client code.** The old keyed prototype now lives in gitignored `local/`; its notes moved to `docs/product-notes.md`. Keys belong only in Worker secrets (`wrangler secret put`, or `.dev.vars` locally, which is gitignored). Rotate the ipstack/OpenWeather keys if that file was ever shared; neither key is needed anymore. | S | done (keep the rule) |
+| P0-2 | **Monorepo + Cloudflare.** ~~Bring the live site in~~, ~~merge wxr-api in as `api/`~~, ~~serve site + API from one Worker~~ (all done). **Remaining (you):** set Pages source to GitHub Actions, push, then run the Cloudflare cutover steps in the README. | S | push + cutover left |
+| P0-3 | **Provider-agnostic data model.** Define one normalized `Observation` / `Forecast` / `Alert` shape: SI units internally, ISO timestamps with timezone, and a `source` + `confidence` on every field. The front end only ever sees this shape. | S | the key to going global later |
+| P0-4 | **`/api/v1/now?lat=&lon=` backed by NWS.** Call `api.weather.gov/points` → gridpoint forecast + hourly + nearest observation station + active alerts. NWS needs no key but wants a `User-Agent` with a contact (`NWS_USER_AGENT` var/secret). Cache by geohash-5 for about 5–10 minutes. Return a clear "outside US coverage" response for non-US points. IP location is already done: `/api/v1/whereami` uses Cloudflare's geolocation, so ipstack is no longer needed. | M | next |
+| P0-5 | **Wire the live mockup to real data.** `site/index.html` is a polished static mockup: no scripts, all numbers hardcoded. Keep the terminal look, and port in the fetch, favicon and marquee logic from `prototypes/dashboard-vue.html`, pointed at `/api/v1/now`. Change the source tags to NWS. Mark each panel **live**, **sample** or **coming soon**; the ADS-B, lightning and mesh panels stay "coming soon" until they're real. | M | the "LIVE" badge on fake data is the biggest trust risk today |
+
+## H: Build the wxr station (hardware track, runs in parallel)
+
+Goal: a station you built yourself that reports to wxr.fm over radio. It shows off the
+product and tests the ingest API. Each stage is usable on its own.
+
+| # | Item | Size | Notes |
+|---|---|---|---|
+| H-0 | **Listen before you build: RTL-SDR + rtl_433.** A cheap SDR dongle decodes neighbors' 433/915 MHz weather sensors and gets real local data flowing into wxr before you own any hardware. Doubles as the radio-band-analyzer idea. | S | fastest path to real station data |
+| H-1 | **Indoor/porch breadboard: ESP32 + BME280** (temperature, humidity, pressure). Posts JSON over Wi-Fi to the ingest endpoint every minute. | S | first data from your own sensor |
+| H-2 | **Outdoor kit: anemometer, wind vane and rain gauge** (e.g. a SparkFun-style weather meter kit), plus a radiation shield and a solar/battery enclosure. | M | real siting matters: 2 m up, shaded, away from walls |
+| H-3 | **Radio link: LoRa / Meshtastic.** Put the sensors on a Meshtastic node (it has built-in BME280/BME680 environment telemetry). A gateway at home forwards to wxr via MQTT. This is what turns "Mesh: no nodes paired" into a live panel. | M | |
+| H-4 | **Extras from the wishlist:** light/UV sensor, lightning detector (AS3935), sky camera / cloud log. | M–L | pick one at a time |
+| H-5 | **Share upstream.** Feed CWOP/APRS (non-hams can join; check current sign-up rules) so the station also helps NWS models. | S | |
+| H-6 | **Write it up.** Publish a build log/guide at `wxr.fm/build`. This doubles as marketing to the exact audience. | M | |
+
+## P1: Stations and radio (the differentiator)
+
+| # | Item | Size | Notes |
+|---|---|---|---|
+| P1-1 | **Ingest endpoint.** `POST /api/v1/ingest/{stationKey}` accepts wxr JSON first (from H-1), then the rtl_433 JSON format (H-0). Later it should take the common "custom server" console formats (Ecowitt, Wunderground-style) so people with store-bought stations can join. Store history in D1 and the latest reading in KV. Pairing is a secret key only, with no accounts. | M | |
+| P1-2 | **`/station` page.** Generate a station key, show copy-paste setup per source, and run a "last packet received" check. Your station leads the dashboard, with a **station vs. NWS delta** (e.g. "your sensor reads 3° colder than the forecast"). | M | |
+| P1-3 | **NWS alerts + favicon/title states.** Use alerts from P0-4. Switch the favicon to warning states (⚠️ / red background) and lead the marquee with the alert. | S | the prototypes already have the favicon and marquee code |
+| P1-4 | **NOAA Weather Radio panel.** Show the nearest NWR transmitter, its frequency (162.400–162.550 MHz) and SAME code. | S | very on-brand for radio users |
+| P1-5 | **Nearby amateur stations (CWOP/APRS)** on the map and Signals panel, via APRS-IS (Workers can open TCP sockets) or a third-party API. | M | |
+| P1-6 | **Meshtastic / LoRa panel.** Show live data from H-3, plus any public mesh nodes nearby that report environment telemetry. | M | |
+
+## P2: Location, URLs, sharing
+
+| # | Item | Size | Notes |
+|---|---|---|---|
+| P2-1 | **Location resolution per `docs/location-resolution-flow.svg`.** Check localStorage first, then IP + timezone, then the "not you?" prompt. Offer browser geolocation on explicit click only. Output a canonical location object. | M | |
+| P2-2 | ~~**Path routing.**~~ Solved by the Worker: unknown paths fall back to `site/index.html` (`not_found_handling: single-page-application`), and the front end reads `location.pathname`. Live once the Cloudflare cutover is done. | S | done in config |
+| P2-3 | **URL scheme.** Make the geohash the canonical URL. Accept airport, ZIP and city slugs as aliases, plus a raw lat,lon fallback. Use only geohash and lat,lon outside the US (ZIP/airport aliases are country-specific). | M | |
+| P2-4 | **Units toggle.** Support °F/°C, mph/kt/m·s, hPa/inHg. Defaults follow locale, which is free once the internal units are SI (P0-3). | S | |
+| P2-5 | **Context-aware views.** A shared link shows a snapshot card with an OG image. A return visit leads with "what changed". | M–L | |
+
+## Global roadmap (after US launch)
+
+1. **Adapter #2: Open-Meteo** (global, no key) as the fallback for non-US points. The outside-US response from P0-4 becomes real data.
+2. **Alerts outside the US:** use national feeds in Common Alerting Protocol (CAP) format country by country, starting with Canada (ECCC) and the EU via MeteoAlarm. Check each source's terms.
+3. **Localize the radio panels.** NOAA Weather Radio is US-only. Other countries get their own equivalents, or the panel hides itself.
+4. **i18n + units by locale**, plus non-US place search (geocoder choice TBD).
+5. **Station ingest is already global.** It doesn't care where the station is, so stations can appear worldwide before forecasts do.
+
+## P3: Later
+
+- Radar/map layers: lightning (Blitzortung; check its usage terms), aircraft via ADS-B (check terms and cost), public webcams.
+- Optimistic loading: render low-res cached data instantly, then upgrade.
+- Multi-source aggregation with confidence scoring.
+- Resolution picker and grid-cell averaging.
+- Sun/moon, UV, air quality and allergens.
+- Station history charts and CSV export.
+
+## Icebox
+
+- **Accounts / profiles** (`wxr.fm/@user`, callsign identity). Parked by decision; station keys cover pairing.
+- Niche subdomains (`uav.`, `farm.`, `fire.`, `surf.`, `sail.`, `trail.`, `star.`…). Build `uav.` first if any.
+- what3words links. Their API is commercial; geohash covers most of this.
+- Short IDs and word-based short URLs.
+- Static/magnetic-field detectors and scanner decoding. Check local laws before decoding scanner traffic.
+- Social / business-review heatmaps, and training your own models on station data.
+- **🌦️.fm** as a pure redirect to wxr.fm once purchased. Check that the emoji-with-variation-selector and plain punycode forms both resolve. Test address-bar and social rendering before using it in marketing.
+
+---
+
+## Suggested next sprint
+
+1. **You:** flip GitHub Pages to "GitHub Actions", push, then do the Cloudflare cutover (README, about 30 min plus DNS propagation).
+2. P0-3 + P0-4: build `/api/v1/now` on NWS.
+3. P0-5: wire `site/index.html` to it (`/api/v1/whereami` → `/api/v1/now`).
+4. H-0: order an RTL-SDR dongle and get rtl_433 running.
+
+## Open questions
+
+_None right now. Resolved: monorepo, Cloudflare, US-first, no accounts._

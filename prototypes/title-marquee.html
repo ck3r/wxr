@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>.fm</title>
+  <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="data:image/svg+xml,
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+  <g>
+    <text y='0.9em' font-size='90'>🌦️</text>
+  </g>
+</svg>">
+</head>
+<body>
+  <main>
+    <h1>🌦️.fm | wxr.fm</h1>
+    <p>Showing weather for Charlotte, NC — <a href="">not you?</a></p>
+  </main>
+
+  <script>
+    const BASE_TITLE = "\u00A042°\u00A0\u00A0 ·\u00A0\u00A0 feels 43°\u00A0\u00A0 ·\u00A0\u00A0 H 44°\u00A0\u00A0 ·\u00A0\u00A0 L 39°\u00A0\u00A0 ·\u00A0\u00A0 Overcast Clouds · ";
+
+const INTERVAL_MS = 210;
+
+let index = 0;
+let timer = null;
+
+function updateTitle() {
+  const rotated =
+    BASE_TITLE.slice(index) + BASE_TITLE.slice(0, index);
+  document.title = rotated;
+  index = (index + 1) % BASE_TITLE.length;
+}
+
+function start() {
+  if (!timer) {
+    timer = setInterval(updateTitle, INTERVAL_MS);
+  }
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = null;
+}
+
+document.addEventListener("visibilitychange", () => {
+  document.hidden ? stop() : start();
+});
+
+start();
+  </script>
+</body>
+</html>

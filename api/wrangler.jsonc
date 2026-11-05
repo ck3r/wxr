@@ -1,0 +1,37 @@
+/**
+ * wxr.fm: one Worker serves the static site (../site) and the API (/api/*).
+ * Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "wxr",
+	"main": "src/index.js",
+	"compatibility_date": "2026-03-10",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+
+	"assets": {
+		"directory": "../site",
+		"binding": "ASSETS",
+		// Unknown paths (e.g. /dnjh, /charlotte-nc) get index.html; the front end routes them.
+		"not_found_handling": "single-page-application",
+		// Only these paths hit the Worker first; everything else is a plain static file.
+		"run_worker_first": ["/api/*"]
+	},
+
+	"vars": {
+		// NWS asks every client for an identifying User-Agent (app name + a contact).
+		// Set the real contact with `wrangler secret put NWS_USER_AGENT` or in .dev.vars.
+		"NWS_USER_AGENT": "wxr.fm (https://wxr.fm)"
+	}
+
+	/**
+	 * Custom domains: uncomment AFTER wxr.fm is an active zone in your Cloudflare
+	 * account (see README "Cloudflare cutover"). Wrangler then creates the DNS
+	 * records and certificate itself.
+	 */
+	// "routes": [
+	// 	{ "pattern": "wxr.fm", "custom_domain": true },
+	// 	{ "pattern": "www.wxr.fm", "custom_domain": true }
+	// ]
+}

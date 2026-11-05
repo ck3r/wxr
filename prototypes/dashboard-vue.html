@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>wxr.fm</title>
+<!-- Favicon: flipped dino while loading, replaced by weather emoji once data arrives -->
+<link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='translate(100,0) scale(-1,1)'><text y='0.9em' font-size='90'>🦖</text></g></svg>">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0f11;
+    --surface: #16181c;
+    --border: #2a2d35;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --cold: #3b82f6;
+    --cold-bg: #0f1f3d;
+    --cold-border: #1e3a5f;
+    --warm: #f97316;
+    --warm-bg: #2d1200;
+    --warm-border: #7c2d12;
+    --neutral: #22c55e;
+    --neutral-bg: #0a1f10;
+    --neutral-border: #166534;
+    --accent: #a78bfa;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  #weather-app {
+    max-width: 680px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+  }
+
+  .card-header {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+
+  /* Header */
+  .app-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .app-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.75rem;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.02em;
+  }
+  .app-subtitle {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  /* Location */
+  .location-name {
+    font-size: 1.4rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+  .location-coords {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  /* Current conditions */
+  .current-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .current-stat {
+    background: #1e2028;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+  }
+  .current-stat .label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.25rem;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .current-stat .value {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .current-stat.temp-stat .value {
+    font-size: 2rem;
+    color: var(--accent);
+  }
+  .current-stat.sky-stat {
+    grid-column: 1 / -1;
+  }
+  .current-stat.sky-stat .value {
+    text-transform: capitalize;
+  }
+
+  /* Date */
+  .current-date {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+
+  /* Forecast legend */
+  .forecast-legend {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .legend-dot.cold { background: var(--cold); }
+  .legend-dot.warm { background: var(--warm); }
+  .legend-dot.neutral { background: var(--neutral); }
+
+  /* Forecast items */
+  .forecast-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .forecast-item {
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid;
+    transition: opacity 0.2s;
+  }
+  .forecast-item.cold  { background: var(--cold-bg);    border-color: var(--cold-border); }
+  .forecast-item.warm  { background: var(--warm-bg);    border-color: var(--warm-border); }
+  .forecast-item.neutral { background: var(--neutral-bg); border-color: var(--neutral-border); }
+
+  .forecast-item .f-datetime {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 0.2rem;
+  }
+  .forecast-item .f-sky {
+    font-size: 0.9rem;
+    text-transform: capitalize;
+  }
+  .forecast-item .f-meta {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: 0.15rem;
+  }
+  .forecast-item .f-temp {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.2rem;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .forecast-item.cold .f-temp  { color: var(--cold); }
+  .forecast-item.warm .f-temp  { color: var(--warm); }
+  .forecast-item.neutral .f-temp { color: var(--neutral); }
+
+  /* Loading state */
+  .loading {
+    color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Error */
+  .error-msg {
+    color: var(--warm);
+    font-size: 0.85rem;
+    margin-top: 0.5rem;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+</style>
+</head>
+<body>
+
+<div id="weather-app">
+
+  <!-- Header -->
+  <div class="card">
+    <div class="app-header">
+      <span class="app-title">wxr.fm</span>
+      <span class="app-subtitle">local conditions</span>
+    </div>
+  </div>
+
+  <!-- Location -->
+  <div class="card">
+    <div class="card-header">Your Location</div>
+    <div class="location-name" :class="{ loading: isLoadingLocation }">{{ city }}</div>
+    <div class="location-coords">{{ coordinates }}</div>
+    <div v-if="locationError" class="error-msg">{{ locationError }}</div>
+  </div>
+
+  <!-- Current Conditions -->
+  <div class="card">
+    <div class="card-header">Current Conditions</div>
+    <div class="current-date">{{ date }}</div>
+    <div v-if="isLoadingWeather" class="loading">Fetching conditions…</div>
+    <div v-else-if="weatherError" class="error-msg">{{ weatherError }}</div>
+    <div v-else class="current-grid">
+      <div class="current-stat temp-stat">
+        <div class="label">Temp</div>
+        <div class="value">{{ currTemp }}</div>
+      </div>
+      <div class="current-stat">
+        <div class="label">High / Low</div>
+        <div class="value">{{ currHigh }} / {{ currLow }}</div>
+      </div>
+      <div class="current-stat sky-stat">
+        <div class="label">Sky</div>
+        <div class="value">{{ currSky }}</div>
+      </div>
+      <div class="current-stat">
+        <div class="label">Humidity</div>
+        <div class="value">{{ currHumid }}</div>
+      </div>
+      <div class="current-stat">
+        <div class="label">Pressure</div>
+        <div class="value">{{ currPressure }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Forecast -->
+  <div class="card">
+    <div class="card-header">5-day Forecast · 3 hr intervals</div>
+
+    <div class="forecast-legend">
+      <span class="legend-item"><span class="legend-dot cold"></span>{{ numCold }} cold (&lt;40°F)</span>
+      <span class="legend-item"><span class="legend-dot neutral"></span>{{ numNeutral }} mild</span>
+      <span class="legend-item"><span class="legend-dot warm"></span>{{ numWarm }} hot (&gt;85°F)</span>
+    </div>
+
+    <div v-if="isLoadingWeather" class="loading">Fetching forecast…</div>
+    <div v-else-if="weatherError" class="error-msg">{{ weatherError }}</div>
+    <div v-else class="forecast-list">
+      <div
+        v-for="forecast in forecasts"
+        :key="forecast.dateTime"
+        :class="['forecast-item', forecast.condition]"
+      >
+        <div>
+          <div class="f-datetime">{{ forecast.dateTime }}</div>
+          <div class="f-sky">{{ forecast.sky }}</div>
+          <div class="f-meta">{{ forecast.humid }} humidity · {{ forecast.pressure }} hPa</div>
+        </div>
+        <div class="f-temp">{{ forecast.temp }}</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/vue@3.4.21/dist/vue.global.js"></script>
+<script>
+// ---------------------------------------------------------------------------
+// Favicon helpers
+// ---------------------------------------------------------------------------
+function setFavicon(emoji) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>${emoji}</text></svg>`;
+  const link = document.getElementById('favicon');
+  link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+// Map OpenWeatherMap icon codes → emoji
+// https://openweathermap.org/weather-conditions
+function owIconToEmoji(iconCode, temp) {
+  const id = iconCode.slice(0, 2); // e.g. "01", "02", "11"
+  const isDay = iconCode.endsWith('d');
+  const map = {
+    '01': isDay ? '☀️' : '🌙',
+    '02': isDay ? '🌤️' : '🌤️',
+    '03': '🌥️',
+    '04': '☁️',
+    '09': '🌧️',
+    '10': '🌦️',
+    '11': '⛈️',
+    '13': temp <= 32 ? '❄️' : '🌨️',
+    '50': '🌫️',
+  };
+  return map[id] || '🌡️';
+}
+
+// ---------------------------------------------------------------------------
+// Marquee title
+// ---------------------------------------------------------------------------
+let marqueeText   = 'wxr.fm | ';
+let marqueeIndex  = 0;
+let marqueeTimer  = null;
+const MARQUEE_MS  = 200;
+
+function startMarquee() {
+  if (marqueeTimer) return;
+  marqueeTimer = setInterval(() => {
+    if (document.hidden) return;
+    document.title = marqueeText.slice(marqueeIndex) + marqueeText.slice(0, marqueeIndex);
+    marqueeIndex   = (marqueeIndex + 1) % marqueeText.length;
+  }, MARQUEE_MS);
+}
+
+function updateMarquee(parts) {
+  // parts: array of strings like ["72°F", "☀️ clear sky", "42% humidity", "1013 hPa"]
+  marqueeText  = parts.join('  ·  ') + '    ';
+  marqueeIndex = 0;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !marqueeTimer) startMarquee();
+});
+
+// ---------------------------------------------------------------------------
+// Vue app
+// ---------------------------------------------------------------------------
+const { createApp } = Vue;
+
+createApp({
+  data() {
+    return {
+      city: 'Locating…',
+      coordinates: '',
+      date: new Date().toLocaleString(),
+      isLoadingLocation: true,
+      isLoadingWeather: true,
+      locationError: null,
+      weatherError: null,
+      numCold: 0,
+      numNeutral: 0,
+      numWarm: 0,
+      currTemp: '',
+      currHigh: '',
+      currLow: '',
+      currSky: '',
+      currHumid: '',
+      currPressure: '',
+      forecasts: []
+    };
+  },
+  mounted() {
+    startMarquee();
+    this.fetchLocation();
+  },
+  methods: {
+    fetchLocation() {
+      const ipKey = 'YOUR_IPSTACK_KEY'; // ← paste your ipstack key here
+      fetch(`https://api.ipstack.com/check?access_key=${ipKey}`)
+        .then(res => {
+          if (!res.ok) throw new Error(`ipstack ${res.status}`);
+          return res.json();
+        })
+        .then(json => {
+          if (json.error) throw new Error(json.error.info || 'ipstack error');
+          this.city        = `${json.city}, ${json.region_code}`;
+          this.coordinates = `${json.latitude}, ${json.longitude}`;
+          this.isLoadingLocation = false;
+          this.fetchWeather(json.latitude, json.longitude);
+        })
+        .catch(err => {
+          this.locationError     = `Location error: ${err.message}`;
+          this.isLoadingLocation = false;
+          this.isLoadingWeather  = false;
+          console.error('Location fetch error:', err);
+        });
+    },
+
+    fetchWeather(lat, lon) {
+      const owKey = 'YOUR_OPENWEATHER_KEY'; // ← paste your OpenWeather key here
+      const base  = 'https://api.openweathermap.org/data/2.5/';
+      const params = `lat=${lat}&lon=${lon}&appid=${owKey}&units=imperial`;
+
+      // Current conditions
+      fetch(`${base}weather?${params}`)
+        .then(res => {
+          if (!res.ok) throw new Error(`OpenWeather ${res.status}`);
+          return res.json();
+        })
+        .then(data => {
+          const temp = Math.round(data.main.temp);
+          this.currTemp     = `${temp}°F`;
+          this.currHigh     = `${Math.round(data.main.temp_max)}°F`;
+          this.currLow      = `${Math.round(data.main.temp_min)}°F`;
+          this.currSky      = data.weather[0].description;
+          this.currHumid    = `${data.main.humidity}%`;
+          this.currPressure = `${data.main.pressure} hPa`;
+
+          // --- Favicon: real weather emoji ---
+          const icon  = data.weather[0].icon;        // e.g. "01d"
+          const emoji = owIconToEmoji(icon, temp);
+          setFavicon(emoji);
+
+          // --- Marquee: real conditions ---
+          updateMarquee([
+            `${emoji} ${temp}°F`,
+            `↑${Math.round(data.main.temp_max)}° ↓${Math.round(data.main.temp_min)}°`,
+            data.weather[0].description,
+            `${data.main.humidity}% humidity`,
+            `${data.main.pressure} hPa`,
+            this.city,
+          ]);
+        })
+        .catch(err => {
+          this.weatherError = `Weather error: ${err.message}`;
+          console.error('Current weather error:', err);
+        });
+
+      // 5-day forecast
+      fetch(`${base}forecast?${params}`)
+        .then(res => {
+          if (!res.ok) throw new Error(`OpenWeather forecast ${res.status}`);
+          return res.json();
+        })
+        .then(data => {
+          const list = data.list.map(f => {
+            const temp = Math.round(f.main.temp);
+            let condition = 'neutral';
+            if (temp < 40) condition = 'cold';
+            else if (temp > 85) condition = 'warm';
+            return {
+              dateTime: f.dt_txt,
+              temp: `${temp}°F`,
+              sky: f.weather[0].description,
+              humid: `${f.main.humidity}%`,
+              pressure: f.main.pressure,
+              condition
+            };
+          });
+          this.forecasts    = list;
+          this.numCold      = list.filter(f => f.condition === 'cold').length;
+          this.numNeutral   = list.filter(f => f.condition === 'neutral').length;
+          this.numWarm      = list.filter(f => f.condition === 'warm').length;
+          this.isLoadingWeather = false;
+        })
+        .catch(err => {
+          this.weatherError     = `Forecast error: ${err.message}`;
+          this.isLoadingWeather = false;
+          console.error('Forecast error:', err);
+        });
+    }
+  }
+}).mount('#weather-app');
+</script>
+
+</body>
+</html>

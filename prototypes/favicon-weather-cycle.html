@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>˙˙____..____ ˙____ ._</title>
+
+  <!-- Favicon -->
+  <!-- <link rel="icon" href="data:image/svg+xml,
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+  <text y='0.9em' font-size='90'>🦖</text>
+</svg>"> -->
+  <link rel="icon" href="data:image/svg+xml,
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+  <g transform='translate(100,0) scale(-1,1)'>
+    <text y='0.9em' font-size='90'>🦖</text>
+  </g>
+</svg>">
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <h1>Test</h1>
+<script>
+function setFavicon(href) {
+  let link = document.querySelector("link[rel~='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+
+  // Cache bust
+  link.href = href + "#" + Date.now();
+}
+
+// Render emoji → SVG favicon
+function makeFrame(emoji) {
+  return `data:image/svg+xml,
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+  <text y='0.9em' font-size='90'>${emoji}</text>
+</svg>`;
+}
+
+const frames = [
+  "☀️","☀️","☀️","☀️",
+  "🌤️","🌤️",
+  "⛅","⛅",
+  "🌦️","🌦️",
+  "🌧️","🌧️","🌧️",
+  "🌧️","🌧️",
+  "☁️","☁️",
+  "⛅","⛅",
+    "🌤️","🌤️",
+];
+
+// Pre-render for performance
+const renderedFrames = frames.map(makeFrame);
+
+let i = 0;
+const SPEED = 400; // ms per frame
+
+// Start animation
+setInterval(() => {
+  setFavicon(renderedFrames[i]);
+  i = (i + 1) % renderedFrames.length;
+}, SPEED);
+</script>
+</body>
+
+</html>
