@@ -15,9 +15,9 @@ Meshtastic/LoRa, ADS-B, lightning, NOAA Weather Radio), alongside the usual fore
 | `BACKLOG.md` | Prioritized backlog. Start here. |
 | `site/` | The public site: static files served at wxr.fm. `index.html` is still a static mockup (BACKLOG P0-5). |
 | `api/` | Cloudflare Worker. Serves `site/` as static assets and handles `/api/*`. |
-| `docs/` | Product notes, the sensor/station wishlist, and the location-resolution flow diagram. |
-| `prototypes/` | Single-file experiments: Vue dashboard (OpenWeather), animated favicon, scrolling title. Not deployed. |
-| `local/` | **Gitignored.** Private files that must never be pushed (e.g. the old prototype with real API keys). |
+| `docs/` | Product notes, the analog-scene concept and sketches, the sensor/station wishlist, and the location-resolution flow diagram. |
+| `prototypes/` | Single-file experiments: the analog light-field scene (`scene/`), Vue dashboard (OpenWeather), animated favicon, scrolling title. Not deployed. |
+| `local/` | **Gitignored.** Private files that must never be pushed: the old prototype with real API keys, and `inspiration/` screenshots of other weather apps. |
 | `.github/workflows/pages.yml` | Temporary: deploys `site/` to GitHub Pages until the Cloudflare cutover. |
 
 ## How it's served

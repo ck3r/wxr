@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>wxr Lightfield Scene</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Layout: a 3:4 "glass" (Looking Glass Portrait proportions) beside an instrument-log panel; stacks on phones. */
+  :root {
+    color-scheme: dark;
+    --bg: #0e131a;
+    --panel: #151c25;
+    --line: #253140;
+    --fg: #e4e9f0;
+    --muted: #8a97a8;
+    --brass: #cfa95e;
+    --past: #8fb3e0;
+    --future: #e2a46c;
+    --font-display: "Cinzel", "Trajan Pro", Georgia, serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .wrap {
+    min-height: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+    justify-content: center;
+    padding-block: 20px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .glass {
+    position: relative;
+    width: min(100%, calc((100vh - 40px) * 0.75), 600px);
+    aspect-ratio: 3 / 4;
+    max-width: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #05070b;
+    box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0,0,0,.45);
+    touch-action: pan-y;
+    cursor: ew-resize;
+  }
+  .glass canvas { display: block; width: 100%; height: 100%; }
+  .glass:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+  .chip {
+    position: absolute; top: 10px; left: 10px;
+    font: 500 10.5px/1 var(--font-data);
+    letter-spacing: .08em; text-transform: uppercase;
+    color: var(--fg); background: rgba(14,19,26,.62);
+    border: 1px solid rgba(255,255,255,.14);
+    padding: 6px 8px; border-radius: 3px;
+  }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+  .labels span {
+    position: absolute; transform: translate(-50%, -100%);
+    font: 500 11px/1.2 var(--font-data); white-space: nowrap;
+    color: #fff; background: rgba(10,14,20,.7); padding: 3px 6px; border-radius: 3px;
+  }
+  .timebar {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 10px 14px 12px;
+    background: linear-gradient(to top, rgba(5,7,11,.82), rgba(5,7,11,0));
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: end;
+    font: 500 10.5px/1 var(--font-data); letter-spacing: .12em; text-transform: uppercase;
+    pointer-events: none;
+  }
+  .timebar .past { color: var(--past); }
+  .timebar .now { color: var(--brass); text-align: center; }
+  .timebar .future { color: var(--future); text-align: right; }
+  .timebar .track {
+    grid-column: 1 / -1; height: 2px; margin-top: 8px; position: relative;
+    background: linear-gradient(to right, var(--past), var(--brass), var(--future)); opacity: .55;
+  }
+  .timebar .eye {
+    position: absolute; top: -4px; width: 10px; height: 10px; margin-left: -5px;
+    border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.18);
+  }
+
+  .log {
+    width: min(100%, 340px);
+    display: flex; flex-direction: column; gap: 18px;
+    min-width: 0;
+  }
+  .when { display: flex; flex-direction: column; gap: 4px; }
+  .when .rel {
+    font: 500 11px/1 var(--font-data); letter-spacing: .14em; text-transform: uppercase;
+    color: var(--brass);
+  }
+  .when .clock {
+    font: 600 34px/1.05 var(--font-display); letter-spacing: .02em;
+    text-wrap: balance;
+  }
+  .when .place { color: var(--muted); font-size: 13px; }
+
+  dl.readings {
+    display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; margin: 0;
+    padding-block: 14px; border-block: 1px solid var(--line);
+  }
+  dl.readings dt { color: var(--muted); font-size: 12.5px; }
+  dl.readings dd { margin: 0; font: 400 13px/1.45 var(--font-data); font-variant-numeric: tabular-nums; }
+
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  legend {
+    font: 500 11px/1 var(--font-data); letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 12px; padding: 0;
+  }
+  .row { display: grid; grid-template-columns: 7.5em 1fr; align-items: center; gap: 10px; }
+  .row label { color: var(--muted); font-size: 12.5px; }
+  input[type="range"] { width: 100%; accent-color: var(--brass); }
+  select {
+    font: inherit; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; min-width: 0;
+  }
+  .seg { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .seg button {
+    flex: 1; font: inherit; font-size: 12.5px; color: var(--muted); background: transparent;
+    border: 0; padding: 6px 8px; cursor: pointer;
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--panel); color: var(--fg); }
+  .seg button:focus-visible, select:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    font: inherit; font-size: 12.5px; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 4px; padding: 6px 11px; cursor: pointer;
+  }
+  .btn[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+
+  .gap {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .gap .big { font: 500 20px/1.1 var(--font-data); font-variant-numeric: tabular-nums; }
+  .gap .big.ok { color: #9fd3a8; } .gap .big.warn { color: #e8c46a; } .gap .big.bad { color: #ef8b7a; }
+  .gap p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .note { color: var(--muted); font-size: 12px; margin: 0; }
+  .err { display: none; position: absolute; inset: 0; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  @media (max-width: 720px) {
+    .glass { width: 100%; }
+    .log { width: 100%; }
+    .when .clock { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="glass" id="glass" tabindex="0" aria-label="Weather scene. Drag sideways or use the arrow keys to look into the past or the future.">
+    <canvas id="c"></canvas>
+    <div class="labels" id="labels" hidden></div>
+    <div class="chip">Sample data · Charlotte, NC</div>
+    <div class="timebar" aria-hidden="true">
+      <span class="past" id="tbPast">Past</span>
+      <span class="now">Now</span>
+      <span class="future" id="tbFuture">Future</span>
+      <div class="track"><div class="eye" id="eye"></div></div>
+    </div>
+    <div class="err" id="err">The 3D scene needs WebGL, which this browser didn't provide.</div>
+  </div>
+
+  <aside class="log">
+    <div class="when">
+      <span class="rel" id="rel">Now</span>
+      <span class="clock" id="clock">—</span>
+      <span class="place">Charlotte, NC · 35.23° N, 80.84° W</span>
+    </div>
+
+    <dl class="readings">
+      <dt>Temperature</dt><dd id="rTemp">—</dd>
+      <dt>Wind</dt><dd id="rWind">—</dd>
+      <dt>Sky</dt><dd id="rSky">—</dd>
+      <dt>Sun</dt><dd id="rSun">—</dd>
+      <dt>Moon</dt><dd id="rMoon">—</dd>
+      <dt>Creek</dt><dd id="rWater">—</dd>
+    </dl>
+
+    <fieldset>
+      <legend>Viewing</legend>
+      <div class="row">
+        <label for="angle">Angle</label>
+        <input type="range" id="angle" min="-29" max="29" step="0.1" value="0">
+      </div>
+      <div class="row">
+        <label for="span">Time span</label>
+        <select id="span">
+          <option value="1">±1 hour</option>
+          <option value="3">±3 hours</option>
+          <option value="6" selected>±6 hours</option>
+          <option value="12">±12 hours</option>
+          <option value="24">±24 hours</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="row-label" style="color:var(--muted);font-size:12.5px">Mapping</span>
+        <div class="seg" role="group" aria-label="Angle to time mapping">
+          <button type="button" id="mContinuous" aria-pressed="true">Continuous</button>
+          <button type="button" id="mZones" aria-pressed="false">3 zones</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="device">Display</label>
+        <select id="device">
+          <option value="portrait" selected>Looking Glass Portrait</option>
+          <option value="go">Looking Glass Go</option>
+        </select>
+      </div>
+      <div class="btns">
+        <button type="button" class="btn" id="bNow">Back to now</button>
+        <button type="button" class="btn" id="bSway" aria-pressed="false">Sway</button>
+        <button type="button" class="btn" id="bLabels" aria-pressed="false">Show numbers</button>
+      </div>
+    </fieldset>
+
+    <div class="gap" aria-live="polite">
+      <span class="big" id="gapBig">—</span>
+      <p id="gapText">—</p>
+    </div>
+
+    <p class="note">On the real display every view gets its own time, so each eye sees a slightly different moment. The figure above is that difference: keep it small so the scene stays solid in 3D. Stage objects never move; only the sun, moon, clouds, shadow, windsock and mercury do.</p>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+/* ---------------- constants ---------------- */
+const LAT = 35.227, LON = -80.843, TZ = 'America/New_York';
+const CONE = 58;                       // Looking Glass view cone, degrees
+const DEVICES = {
+  portrait: { name: 'Portrait', views: 48, distCm: 45 },
+  go:       { name: 'Go',       views: 66, distCm: 30 },
+};
+const NOW = Date.now();
+const D2R = Math.PI / 180;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------------- sample weather (hours relative to now) ---------------- */
+const sig = (x) => 1 / (1 + Math.exp(-x));
+const bump = (h, c, w) => Math.exp(-(((h - c) / w) ** 2));
+const fmtHM = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+const localHour = (ms) => {
+  const parts = fmtHM.formatToParts(new Date(ms));
+  const H = +parts.find(p => p.type === 'hour').value, M = +parts.find(p => p.type === 'minute').value;
+  return H + M / 60;
+};
+function weather(h) {
+  const ms = NOW + h * 3600e3;
+  const lh = localHour(ms);
+  const temp = 56 - 8 * sig((h - 8) / 2) + 9 * Math.cos(2 * Math.PI * (lh - 15) / 24);
+  const wind = 6 + 13 * bump(h, 7, 3.5) + 4 * sig((h - 9) / 2);
+  const dir = 215 + 95 * sig((h - 8) / 1.5);            // SW → NW as a front passes
+  const cloud = Math.min(1, 0.18 + 0.78 * bump(h, 6, 4.5));
+  const rain = Math.max(0, 3.2 * bump(h, 6.5, 1.8) - 0.3); // mm/h
+  const lightning = Math.abs(h - 6.2) < 1.2;
+  const creek = 30 + 9 * sig((h - 8.5) / 2);             // cm
+  const feels = (temp <= 50 && wind > 3)
+    ? 35.74 + 0.6215 * temp - 35.75 * wind ** 0.16 + 0.4275 * temp * wind ** 0.16  // NWS wind chill
+    : temp;
+  return { ms, temp, feels, wind, dir, cloud, rain, lightning, creek };
+}
+const hiloCache = new Map();
+function dayHiLo(h) {
+  const ms = NOW + h * 3600e3, lh = localHour(ms);
+  const start = Math.round((h - lh) * 4) / 4;
+  if (hiloCache.has(start)) return hiloCache.get(start);
+  let hi = -Infinity, lo = Infinity;
+  for (let k = 0; k <= 24; k += 0.5) { const t = weather(start + k).temp; hi = Math.max(hi, t); lo = Math.min(lo, t); }
+  hiloCache.set(start, { hi, lo });
+  return { hi, lo };
+}
+
+/* ---------------- astronomy (approximate, good to a degree or two) ---------------- */
+function sunAltAz(ms) {
+  const d = new Date(ms);
+  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+  const N = (ms - start) / 864e5;
+  const g = 2 * Math.PI / 365 * (N - 1);
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+             + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const eot = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+  const solarMin = utcMin + eot + 4 * LON;
+  const H = (solarMin / 4 - 180) * D2R;
+  return altAz(H, decl);
+}
+function altAz(H, decl) {
+  const phi = LAT * D2R;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI; // from north, clockwise
+  return { alt, az, H };
+}
+const SYNODIC = 29.530588853, NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+function moonState(ms) {
+  const age = (((ms - NEW_MOON) / 864e5) % SYNODIC + SYNODIC) % SYNODIC;
+  const frac = age / SYNODIC;                       // 0 new → 0.5 full
+  const sun = sunAltAz(ms);
+  const H = sun.H - frac * 2 * Math.PI;             // moon lags the sun by its phase
+  const decl = 18 * D2R * Math.sin(2 * Math.PI * ((ms - NEW_MOON) / 864e5) / 27.3216); // swings ±18° over a month
+  const illum = (1 - Math.cos(2 * Math.PI * frac)) / 2;
+  const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+  return { ...altAz(H, decl), frac, illum, name: names[Math.round(frac * 8) % 8] };
+}
+// Scene axes: viewer at +z looking south (−z). East is left (−x), up is +y.
+const dirFromAltAz = (alt, az) => new THREE.Vector3(-Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt));
+
+/* ---------------- renderer + scene ---------------- */
+const glass = document.getElementById('glass');
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+} catch (e) {
+  document.getElementById('err').style.display = 'grid';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 3 / 4, 0.1, 200);
+const TARGET = new THREE.Vector3(0, 3.1, 0);
+const CAM_R = 15.5, CAM_Y = 3.6;
+
+// Sky dome: gradient driven by sun altitude and cloud cover
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 glow; uniform vec3 sunDir; varying vec3 vDir;
+    void main(){ float t = pow(clamp(vDir.y*1.15+0.05,0.,1.),0.6); vec3 c = mix(horizon, zenith, t);
+      float s = max(dot(normalize(vDir), normalize(sunDir)),0.); c += glow * pow(s, 18.) * 0.9; c += glow * pow(s,3.)*0.12;
+      gl_FragColor = vec4(c,1.); }`,
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), skyMat));
+
+// Stars
+const starGeo = new THREE.BufferGeometry();
+{
+  const pts = [];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) {
+    const u = rnd() * 2 * Math.PI, v = Math.acos(rnd() * 0.95);
+    pts.push(70 * Math.sin(v) * Math.cos(u), 70 * Math.cos(v), 70 * Math.sin(v) * Math.sin(u));
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+}
+const starMat = new THREE.PointsMaterial({ color: 0xdfe8ff, size: 0.22, transparent: true, opacity: 0, depthWrite: false });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// Where a sky direction is drawn: azimuth squeezed so rise and set stay inside the glass.
+const SKY_R = 9.5;
+function skyPos(dir, r = SKY_R) {
+  return new THREE.Vector3(dir.x * r * 0.6, dir.y * r + 1.6, dir.z * r * 0.75 - 2.5);
+}
+// Today's real sun and moon paths (the arcs in the sketch), faint and dashed
+function pathLine(fn, color, r) {
+  const segs = []; let run = [];
+  for (let m = -12 * 60; m <= 12 * 60; m += 10) {
+    const b = fn(NOW + m * 60e3);
+    if (b.alt > -0.02) run.push(skyPos(dirFromAltAz(b.alt, b.az), r));
+    else if (run.length) { segs.push(run); run = []; }
+  }
+  if (run.length) segs.push(run);
+  const g = new THREE.Group();
+  segs.filter(s => s.length > 1).forEach(pts => {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color, dashSize: 0.16, gapSize: 0.2, transparent: true, opacity: 0.4 }));
+    line.computeLineDistances(); g.add(line);
+  });
+  return g;
+}
+
+// Lights
+const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x3b3426, 0.6);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xffffff, 2.2);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+Object.assign(sunLight.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 60 });
+sunLight.shadow.bias = -0.0004;
+sunLight.target.position.set(0, 0, 0);
+scene.add(sunLight, sunLight.target);
+const moonLight = new THREE.DirectionalLight(0xa9bce0, 0);
+scene.add(moonLight);
+const flash = new THREE.PointLight(0xdfe6ff, 0, 40);
+flash.position.set(0.5, 7, -3);
+scene.add(flash);
+
+// Sun & moon bodies
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.55, 32, 16), new THREE.MeshBasicMaterial({ color: 0xffe7a8 }));
+scene.add(sunMesh);
+const moonMat = new THREE.ShaderMaterial({
+  uniforms: { sunDir: { value: new THREE.Vector3() } },
+  vertexShader: `varying vec3 vN; void main(){ vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 sunDir; varying vec3 vN; void main(){ float l = smoothstep(-0.05, 0.12, dot(vN, normalize(sunDir)));
+    vec3 lit = vec3(0.93,0.92,0.86); vec3 dark = vec3(0.07,0.08,0.11); gl_FragColor = vec4(mix(dark, lit, l),1.); }`,
+});
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 16), moonMat);
+scene.add(moonMesh);
+scene.add(pathLine(sunAltAz, 0xffe2a0, SKY_R), pathLine(moonState, 0xc9d4e6, SKY_R * 0.85));
+
+// Ground: island + water
+const island = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.6, 0.6, 64), new THREE.MeshStandardMaterial({ color: 0x55703f, roughness: 0.95 }));
+island.position.y = 0; island.receiveShadow = true;
+scene.add(island);
+const soil = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.1, 1.4, 64), new THREE.MeshStandardMaterial({ color: 0x4a3b2b, roughness: 1 }));
+soil.position.y = -1.0; scene.add(soil);
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x2f6f7f, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.88 });
+const water = new THREE.Mesh(new THREE.RingGeometry(3.0, 7.5, 96), waterMat);
+water.rotation.x = -Math.PI / 2; water.receiveShadow = true;
+scene.add(water);
+
+// Canvas texture helper
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// Sundial: horizontal dial for this latitude. Hour lines: tan θ = sin φ · tan(15° · h)
+const dialTex = canvasTex(1024, 1024, (g, w, h) => {
+  const cx = w / 2, cy = h / 2;
+  g.fillStyle = '#cbbd9a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#3a2f22'; g.fillStyle = '#3a2f22';
+  g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 470, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 380, 0, Math.PI * 2); g.stroke();
+  const roman = ['VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+  g.font = '600 46px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let k = -6; k <= 6; k++) {
+    const th = Math.atan(Math.sin(LAT * D2R) * Math.tan(k * 15 * D2R)) + (Math.abs(k) === 6 ? 0 : 0);
+    let ang = Math.abs(k) === 6 ? Math.sign(k) * Math.PI / 2 : th;
+    // texture: +v (down on canvas) = north (toward viewer); shadow points north, AM on the west (right) side
+    const x = Math.sin(-ang), y = Math.cos(ang);
+    g.lineWidth = k === 0 ? 5 : 3;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + x * 380, cy + y * 380); g.stroke();
+    g.save(); g.translate(cx + x * 425, cy + y * 425); g.rotate(-ang); g.fillText(roman[k + 6], 0, 0); g.restore();
+  }
+  g.font = '500 30px "IBM Plex Mono", monospace';
+  g.fillText(`${LAT.toFixed(1)}° N`, cx, cy - 300);
+});
+const DIAL_TOP = 1.01;
+const dial = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.16, 64), new THREE.MeshStandardMaterial({ color: 0x8c7a57, roughness: 0.8 }));
+dial.position.set(0, DIAL_TOP - 0.08, 0.3); dial.receiveShadow = true; dial.castShadow = true;
+// Face as its own disc: canvas up = south (away), canvas right = west, so hour lines land where shadows fall
+const face = new THREE.Mesh(new THREE.CircleGeometry(1.35, 64), new THREE.MeshStandardMaterial({ map: dialTex, roughness: 0.7, metalness: 0.1 }));
+face.rotation.x = -Math.PI / 2; face.position.set(0, DIAL_TOP + 0.002, 0.3); face.receiveShadow = true;
+const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 0.6, 32), new THREE.MeshStandardMaterial({ color: 0x9a9384, roughness: 0.9 }));
+pedestal.position.set(0, 0.55, 0.3); pedestal.castShadow = pedestal.receiveShadow = true;
+scene.add(pedestal, dial, face);
+// Gnomon: style rises toward north (+z) at the latitude angle
+{
+  // Triangle: style runs from the dial center up toward the north at the latitude angle (points at the celestial pole)
+  const L = 1.2, s = new THREE.Shape();
+  s.moveTo(0, 0); s.lineTo(L, 0); s.lineTo(L, L * Math.tan(LAT * D2R)); s.lineTo(0, 0);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false });
+  geo.translate(0, 0, -0.025);
+  const gn = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xb8893e, metalness: 0.7, roughness: 0.35 }));
+  gn.rotation.y = -Math.PI / 2;             // shape +x → scene +z (north, toward the viewer)
+  gn.position.set(0, DIAL_TOP, 0.3);
+  gn.castShadow = true;
+  scene.add(gn);
+}
+
+// Windsock (FAA style: 5 stripes, each ≈ 3 kt; fully extended ≈ 15 kt)
+const sockPivot = new THREE.Group();
+{
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.6, 12), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, metalness: 0.5, roughness: 0.4 }));
+  pole.position.set(-2.35, 2.1, 0.4); pole.castShadow = true; scene.add(pole);
+  sockPivot.position.set(-2.35, 3.8, 0.4); scene.add(sockPivot);
+  const stripes = canvasTex(256, 64, (g, w, h) => { for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#e8692f'; g.fillRect(i * w / 5, 0, w / 5 + 1, h); } });
+  stripes.wrapS = THREE.RepeatWrapping;
+  const geo = new THREE.CylinderGeometry(0.32, 0.14, 1.5, 24, 1, true);
+  geo.rotateZ(Math.PI / 2); geo.translate(0.75, 0, 0);     // mouth at pivot, tail toward +x
+  // remap UVs so stripes run along the sock length
+  const uv = geo.attributes.uv, pos = geo.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 1.5, uv.getX(i));
+  const sock = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: stripes, side: THREE.DoubleSide, roughness: 0.9 }));
+  sock.castShadow = true; sock.name = 'sock';
+  sockPivot.add(sock);
+}
+
+// Thermometer: 0–100 °F scale
+const THERMO = { x: 2.35, z: 0.4, base: 0.85, len: 3.0 };
+const mercury = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1, 16), new THREE.MeshStandardMaterial({ color: 0xd8382b, roughness: 0.4 }));
+{
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.35, thickness: 0.1 });
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, THERMO.len, 24), glassMat);
+  tube.position.set(THERMO.x, THERMO.base + THERMO.len / 2, THERMO.z); scene.add(tube);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 16), new THREE.MeshStandardMaterial({ color: 0xd8382b, roughness: 0.35 }));
+  bulb.position.set(THERMO.x, THERMO.base - 0.05, THERMO.z); bulb.castShadow = true; scene.add(bulb);
+  const backTex = canvasTex(128, 1024, (g, w, h) => {
+    g.fillStyle = '#efe8d6'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2b2620'; g.font = '500 26px "IBM Plex Mono", monospace'; g.textAlign = 'right';
+    for (let f = 0; f <= 100; f += 10) { const y = h - f / 100 * h; g.fillRect(w - 46, y - 2, 40, 4); if (f % 20 === 0 && f > 0 && f < 100) g.fillText(f, w - 52, y + 9); }
+    g.fillStyle = '#2f6fb0'; const y32 = h - 0.32 * h; g.fillRect(w - 60, y32 - 3, 60, 6); g.fillText('32', w - 64, y32 + 9);
+  });
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.5, THERMO.len), new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.9 }));
+  back.position.set(THERMO.x - 0.2, THERMO.base + THERMO.len / 2, THERMO.z - 0.14); back.castShadow = true; scene.add(back);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0x6d6250 }));
+  post.position.set(THERMO.x, 0.45, THERMO.z); scene.add(post);
+  mercury.position.x = THERMO.x; mercury.position.z = THERMO.z; scene.add(mercury);
+}
+const tickMat = (c) => new THREE.MeshBasicMaterial({ color: c });
+const hiTick = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.04), tickMat(0xe2a46c));
+const loTick = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.04), tickMat(0x8fb3e0));
+hiTick.position.set(THERMO.x + 0.12, 0, THERMO.z); loTick.position.set(THERMO.x + 0.12, 0, THERMO.z);
+scene.add(hiTick, loTick);
+const thermoY = (f) => THERMO.base + Math.max(0, Math.min(100, f)) / 100 * THERMO.len;
+
+// Compass "N" on the near shore (north is toward the viewer)
+{
+  const tex = canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = '#1c2430';
+    g.beginPath(); g.moveTo(w / 2, h * 0.62); g.lineTo(w * 0.36, h * 0.22); g.lineTo(w * 0.64, h * 0.22); g.closePath(); g.fill();
+    g.font = '600 72px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.fillText('N', w / 2, h * 0.92);
+  });
+  const n = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  n.rotation.x = -Math.PI / 2; n.position.set(0, 0.312, 2.55);
+  scene.add(n);
+}
+
+// Clouds: puffs that fill in with cover and drift with the wind
+const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.95 });
+const clouds = [];
+{
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group();
+    const n = 4 + Math.floor(rnd() * 4);
+    for (let k = 0; k < n; k++) {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.35 + rnd() * 0.35, 16, 12), cloudMat);
+      s.position.set((k - n / 2) * 0.42, rnd() * 0.25, (rnd() - 0.5) * 0.4);
+      s.castShadow = true; g.add(s);
+    }
+    g.userData = { home: new THREE.Vector3((rnd() - 0.5) * 11, 5.4 + rnd() * 1.5, -2.5 - rnd() * 4), order: rnd() };
+    scene.add(g); clouds.push(g);
+  }
+  clouds.sort((a, b) => a.userData.order - b.userData.order);
+}
+// Rain
+const RAIN_N = 600;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(RAIN_N * 6);
+const rainSeed = new Float32Array(RAIN_N * 3);
+for (let i = 0; i < RAIN_N; i++) { rainSeed[i * 3] = (Math.random() - 0.5) * 9; rainSeed[i * 3 + 1] = Math.random(); rainSeed[i * 3 + 2] = -1 - Math.random() * 5; }
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0xa8c4e0, transparent: true, opacity: 0 });
+const rain = new THREE.LineSegments(rainGeo, rainMat);
+scene.add(rain);
+// Lightning bolt
+const boltMat = new THREE.LineBasicMaterial({ color: 0xf6f3ff, transparent: true, opacity: 0 });
+const bolt = new THREE.Line(new THREE.BufferGeometry(), boltMat);
+scene.add(bolt);
+function newBolt() {
+  const pts = []; let x = (Math.random() - 0.5) * 3, y = 5.6;
+  pts.push(new THREE.Vector3(x, y, -3.5));
+  while (y > 0.9) { y -= 0.35 + Math.random() * 0.4; x += (Math.random() - 0.5) * 0.7; pts.push(new THREE.Vector3(x, y, -3.5)); }
+  bolt.geometry.dispose(); bolt.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+// Number labels (optional)
+const labelsEl = document.getElementById('labels');
+const labelDefs = [
+  { id: 'lt', pos: new THREE.Vector3(2.35, 4.15, 0.4) },
+  { id: 'lw', pos: new THREE.Vector3(-2.35, 4.35, 0.4) },
+  { id: 'ls', pos: new THREE.Vector3(0, 2.1, 0.3) },
+];
+labelDefs.forEach(d => { const s = document.createElement('span'); s.id = d.id; labelsEl.appendChild(s); d.el = s; });
+
+/* ---------------- color helpers ---------------- */
+const C = (h) => new THREE.Color(h);
+const SKY = {
+  night:    { z: C(0x060a18), h: C(0x111a33) },
+  twilight: { z: C(0x1d2c5c), h: C(0xe58a5a) },
+  day:      { z: C(0x3f7fcf), h: C(0xb9dcf2) },
+  overcast: { z: C(0x6c7683), h: C(0x9aa3ad) },
+};
+const mix = (a, b, t) => a.clone().lerp(b, Math.min(1, Math.max(0, t)));
+
+/* ---------------- state + mapping ---------------- */
+const $ = (id) => document.getElementById(id);
+const state = { angle: 0, span: 6, mode: 'continuous', device: 'portrait', sway: false, labels: false };
+const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+function hoursAt(angle) {
+  const u = angle / (CONE / 2);                 // −1 … 1
+  if (state.mode === 'continuous') return u * state.span;
+  const edge = 1 / 3, blend = 0.08;             // three zones with a short crossfade
+  return state.span * (smooth(edge - blend, edge + blend, u) - smooth(edge - blend, edge + blend, -u));
+}
+const fmtClock = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const compass = (deg) => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+function relLabel(h) {
+  const r = Math.round(h * 4) / 4;
+  if (Math.abs(r) < 0.25) return 'Now';
+  const a = Math.abs(r), txt = a < 1 ? `${Math.round(a * 60)} min` : `${(Math.round(a * 10) / 10).toString()} h`;
+  return r < 0 ? `${txt} ago` : `In ${txt}`;
+}
+
+/* ---------------- apply time to the scene ---------------- */
+let current = weather(0);
+function applyTime(h) {
+  const w = weather(h); current = w;
+  const sun = sunAltAz(w.ms), moon = moonState(w.ms);
+  const sunDir = dirFromAltAz(sun.alt, sun.az), moonDir = dirFromAltAz(moon.alt, moon.az);
+  const altDeg = sun.alt / D2R;
+
+  // sky
+  const dayT = smooth(-4, 12, altDeg), twiT = 1 - Math.abs(smooth(-10, 8, altDeg) * 2 - 1);
+  let z = mix(SKY.night.z, SKY.day.z, dayT), hz = mix(SKY.night.h, SKY.day.h, dayT);
+  z = mix(z, SKY.twilight.z, twiT * 0.6); hz = mix(hz, SKY.twilight.h, twiT * 0.85);
+  const grey = w.cloud * 0.75 * smooth(-6, 4, altDeg);
+  z = mix(z, SKY.overcast.z.clone().multiplyScalar(0.4 + dayT * 0.6), grey); hz = mix(hz, SKY.overcast.h.clone().multiplyScalar(0.35 + dayT * 0.65), grey);
+  skyMat.uniforms.zenith.value.copy(z); skyMat.uniforms.horizon.value.copy(hz);
+  skyMat.uniforms.glow.value.set(0xffd9a0).multiplyScalar(smooth(-8, 2, altDeg) * (1 - w.cloud * 0.8));
+  skyMat.uniforms.sunDir.value.copy(sunDir);
+  scene.fog = null;
+  starMat.opacity = smooth(-2, -14, altDeg) * (1 - w.cloud * 0.85);
+
+  // bodies
+  sunMesh.position.copy(skyPos(sunDir));
+  sunMesh.visible = altDeg > -3;
+  moonMesh.position.copy(skyPos(moonDir, SKY_R * 0.85));
+  moonMesh.visible = moon.alt > -0.04;
+  moonMat.uniforms.sunDir.value.copy(sunDir);
+
+  // lights: real sun direction → real sundial shadow
+  const sunUp = smooth(-1, 6, altDeg);
+  sunLight.position.copy(sunDir).multiplyScalar(25);
+  sunLight.intensity = 2.6 * sunUp * (1 - w.cloud * 0.6);
+  sunLight.color.copy(mix(C(0xffb070), C(0xfff4e0), smooth(2, 25, altDeg)));
+  sunLight.castShadow = sunUp > 0.05;
+  moonLight.position.copy(moonDir).multiplyScalar(25);
+  moonLight.intensity = (1 - sunUp) * moon.illum * 0.5 * (moon.alt > 0 ? 1 : 0);
+  hemi.intensity = 0.12 + 0.75 * dayT * (1 - w.cloud * 0.35);
+  hemi.color.copy(mix(C(0x5a6a99), C(0xbcd4ff), dayT));
+
+  // weather props
+  const dirRad = (w.dir + 180) * D2R;   // sock points downwind
+  const dx = -Math.sin(dirRad), dz = Math.cos(dirRad);
+  const ext = Math.min(1, w.wind / 17.3); // 15 kt ≈ 17.3 mph → fully extended
+  sockPivot.rotation.set(0, Math.atan2(-dz, dx), 0);
+  const sock = sockPivot.getObjectByName('sock');
+  sock.rotation.z = -(1 - ext) * 1.25;
+  sock.scale.set(0.75 + ext * 0.25, 1, 1);
+
+  mercury.scale.y = Math.max(0.01, thermoY(w.temp) - THERMO.base);
+  mercury.position.y = THERMO.base + mercury.scale.y / 2;
+  const hl = dayHiLo(h);
+  hiTick.position.y = thermoY(hl.hi); loTick.position.y = thermoY(hl.lo);
+
+  const nVisible = Math.round(w.cloud * clouds.length);
+  const drift = h * (w.wind * 0.02);
+  const cloudCol = mix(C(0xffffff), C(0x5d6570), smooth(0.45, 0.95, w.cloud)).multiplyScalar(0.35 + 0.65 * dayT);
+  cloudMat.color.copy(cloudCol);
+  clouds.forEach((g, i) => {
+    g.visible = i < nVisible;
+    const x = ((g.userData.home.x + dx * drift + 6) % 12 + 12) % 12 - 6;
+    g.position.set(x, g.userData.home.y, g.userData.home.z + dz * 0.3);
+  });
+  rainMat.opacity = Math.min(0.75, w.rain * 0.3);
+  rain.visible = w.rain > 0.05;
+  water.position.y = 0.04 + (w.creek - 30) / 9 * 0.2;
+
+  // readout
+  $('clock').textContent = fmtClock.format(new Date(w.ms));
+  const rel = relLabel(h);
+  $('rel').textContent = rel;
+  $('rel').style.color = h < -0.12 ? 'var(--past)' : h > 0.12 ? 'var(--future)' : 'var(--brass)';
+  $('rTemp').textContent = `${Math.round(w.temp)}°F · feels ${Math.round(w.feels)}° · H ${Math.round(hl.hi)}° L ${Math.round(hl.lo)}°`;
+  const kt = w.wind * 0.869;
+  $('rWind').textContent = `${Math.round(w.wind)} mph from ${compass(w.dir)} · ${Math.min(5, Math.round(kt / 3))}/5 stripes`;
+  const sky = w.lightning ? 'Thunderstorm' : w.rain > 1 ? 'Rain' : w.rain > 0.05 ? 'Light rain' : w.cloud > 0.8 ? 'Overcast' : w.cloud > 0.45 ? 'Mostly cloudy' : w.cloud > 0.25 ? 'Partly cloudy' : 'Clear';
+  $('rSky').textContent = `${sky} · ${Math.round(w.cloud * 100)}% cover${w.rain > 0.05 ? ` · ${w.rain.toFixed(1)} mm/h` : ''}`;
+  $('rSun').textContent = altDeg > 0 ? `${Math.round(altDeg)}° up, ${compass(sun.az / D2R)}` : `Down (${Math.round(altDeg)}°)`;
+  $('rMoon').textContent = `${moon.name} · ${Math.round(moon.illum * 100)}%${moon.alt > 0 ? '' : ' · below horizon'}`;
+  $('rWater').textContent = `${Math.round(w.creek)} cm`;
+
+  // labels
+  labelDefs[0].el.textContent = `${Math.round(w.temp)}°`;
+  labelDefs[1].el.textContent = `${Math.round(w.wind)} mph ${compass(w.dir)}`;
+  labelDefs[2].el.textContent = fmtClock.format(new Date(w.ms)).split(' ').slice(1).join(' ');
+}
+
+function updateCamera() {
+  const a = state.angle * D2R;
+  camera.position.set(Math.sin(a) * CAM_R, CAM_Y, Math.cos(a) * CAM_R);
+  camera.lookAt(TARGET);
+  $('eye').style.left = `${(state.angle / CONE + 0.5) * 100}%`;
+}
+
+function updateGap() {
+  const dev = DEVICES[state.device];
+  const eyeDeg = 2 * Math.atan(3.25 / dev.distCm) / D2R;
+  const views = eyeDeg / CONE * dev.views;
+  let gapH, text;
+  if (state.mode === 'continuous') {
+    gapH = 2 * state.span * eyeDeg / CONE;
+    text = `Your eyes are about ${views.toFixed(0)} views apart on a ${dev.name} at ${dev.distCm} cm, so each eye sees a moment ${fmtGap(gapH)} apart.`;
+  } else {
+    const seam = Math.abs(hoursAt(CONE / 6 + eyeDeg / 2) - hoursAt(CONE / 6 - eyeDeg / 2));
+    gapH = 0;
+    text = `Inside a zone both eyes see the same moment. Looking across a seam they see up to ${fmtGap(seam)} apart, which shows as a brief double image.`;
+  }
+  const big = $('gapBig');
+  big.textContent = state.mode === 'continuous' ? `${fmtGap(gapH)} between your eyes` : 'Solid within each zone';
+  big.className = 'big ' + (gapH <= 0.75 ? 'ok' : gapH <= 2 ? 'warn' : 'bad');
+  $('gapText').textContent = text;
+  $('tbPast').textContent = `Past · −${state.span}h`;
+  $('tbFuture').textContent = `+${state.span}h · Future`;
+}
+const fmtGap = (h) => h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`;
+
+/* ---------------- resize + render ---------------- */
+function resize() {
+  const r = glass.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(glass);
+
+const v = new THREE.Vector3();
+let lastFlash = 0;
+function frame(t) {
+  if (state.sway) {
+    state.angle = Math.sin(t / 2600) * (CONE / 2) * 0.96;
+    $('angle').value = state.angle.toFixed(1);
+    sync();
+  }
+  // rain animation
+  if (rain.visible) {
+    const speed = reduceMotion ? 0 : t / 900;
+    for (let i = 0; i < RAIN_N; i++) {
+      const x = rainSeed[i * 3], ph = rainSeed[i * 3 + 1], zz = rainSeed[i * 3 + 2];
+      const y = 5.2 - (((ph + speed) % 1)) * 5.2;
+      rainPos.set([x, y, zz, x + 0.03, y - 0.28, zz], i * 6);
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+  // lightning
+  if (current.lightning && !reduceMotion) {
+    if (t - lastFlash > 1800 + Math.random() * 2500) { lastFlash = t; newBolt(); }
+    const k = Math.max(0, 1 - (t - lastFlash) / 220);
+    boltMat.opacity = k; flash.intensity = k * 60;
+  } else { boltMat.opacity = 0; flash.intensity = 0; }
+  // labels
+  if (state.labels) {
+    const r = glass.getBoundingClientRect();
+    labelDefs.forEach(d => {
+      v.copy(d.pos).project(camera);
+      d.el.style.left = `${(v.x * 0.5 + 0.5) * r.width}px`;
+      d.el.style.top = `${(-v.y * 0.5 + 0.5) * r.height}px`;
+    });
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- controls ---------------- */
+function sync() {
+  updateCamera();
+  applyTime(hoursAt(state.angle));
+}
+const angleEl = $('angle');
+angleEl.addEventListener('input', () => { state.angle = +angleEl.value; setSway(false); sync(); });
+$('span').addEventListener('change', (e) => { state.span = +e.target.value; updateGap(); sync(); });
+$('device').addEventListener('change', (e) => { state.device = e.target.value; updateGap(); });
+function setMode(m) {
+  state.mode = m;
+  $('mContinuous').setAttribute('aria-pressed', m === 'continuous');
+  $('mZones').setAttribute('aria-pressed', m === 'zones');
+  updateGap(); sync();
+}
+$('mContinuous').addEventListener('click', () => setMode('continuous'));
+$('mZones').addEventListener('click', () => setMode('zones'));
+function setSway(on) { state.sway = on; $('bSway').setAttribute('aria-pressed', on); }
+$('bSway').addEventListener('click', () => setSway(!state.sway));
+$('bNow').addEventListener('click', () => { setSway(false); state.angle = 0; angleEl.value = 0; sync(); });
+$('bLabels').addEventListener('click', () => {
+  state.labels = !state.labels;
+  $('bLabels').setAttribute('aria-pressed', state.labels);
+  labelsEl.hidden = !state.labels;
+});
+// Lean = horizontal pointer position over the glass (drag on touch)
+function fromPointer(e) {
+  const r = glass.getBoundingClientRect();
+  const u = Math.min(1, Math.max(-1, ((e.clientX - r.left) / r.width) * 2 - 1));
+  state.angle = u * CONE / 2; angleEl.value = state.angle.toFixed(1);
+  setSway(false); sync();
+}
+let dragging = false;
+glass.addEventListener('pointerdown', (e) => { dragging = true; glass.setPointerCapture(e.pointerId); fromPointer(e); });
+glass.addEventListener('pointermove', (e) => { if (dragging || e.pointerType === 'mouse') fromPointer(e); });
+glass.addEventListener('pointerup', () => { dragging = false; });
+glass.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    state.angle = Math.min(CONE / 2, Math.max(-CONE / 2, state.angle + (e.key === 'ArrowLeft' ? -1.5 : 1.5)));
+    angleEl.value = state.angle.toFixed(1); setSway(false); sync();
+  }
+});
+
+resize(); updateGap(); sync();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # wxr.fm Backlog
 
-_Last groomed: 2026-11-05_
+_Last groomed: 2026-11-06_
 
 **Focus:** hobbyist weather stations and radio. Every priority call below asks
 whether the work moves us toward "my station + the airwaves around me" or is
@@ -46,6 +46,24 @@ product and tests the ingest API. Each stage is usable on its own.
 | H-4 | **Extras from the wishlist:** light/UV sensor, lightning detector (AS3935), sky camera / cloud log. | M–L | pick one at a time |
 | H-5 | **Share upstream.** Feed CWOP/APRS (non-hams can join; check current sign-up rules) so the station also helps NWS models. | S | |
 | H-6 | **Write it up.** Publish a build log/guide at `wxr.fm/build`. This doubles as marketing to the exact audience. | M | |
+
+## L: The analog scene / light field (exploration track)
+
+An intuitive display instead of a data-heavy one: real-world instruments (sundial,
+windsock, thermometer, sun and moon arcs) in one 3D scene. On a Looking Glass, your
+viewing angle **is** time: lean left for the past, look straight on for now, lean
+right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
+
+| # | Item | Size | Notes |
+|---|---|---|---|
+| L-0 | Capture the sketches and concept | S | done |
+| L-1 | **Browser prototype** (`prototypes/scene/`): three.js scene, real sun and moon positions, sample weather, viewing angle simulated by mouse/drag, dashed "now" sun ring as an anchor | M | first pass done, needs an eyes-on review |
+| L-2 | **Pick the time mapping on real hardware.** On a Portrait, each eye is about 8 views apart, so ±6 h continuous puts about 1.7 h between your eyes. Compare continuous at ±1–3 h with 3 zones. | S | decide by eye |
+| L-3 | **Looking Glass mode.** Add `@lookingglass/webxr` (needs Looking Glass Bridge + Chrome), or render the quilt yourself (Portrait 8×6 = 48 views, Go 11×6 = 66 views). Either way, give **each view its own time** in a custom render loop. | M | the core trick |
+| L-4 | **Real data.** Forecast side from `/api/v1/now`; past side from station history (P1-1/P1-2) or NWS observations | M | after P0-4 |
+| L-5 | **Flat-screen version on wxr.fm.** Same scene, time on a scrubber; phone tilt as the "lean" | M | |
+| L-6 | **More instruments:** rain gauge, barometer with pressure trend, star/event layer (ISS, meteor showers, aurora), Stonehenge-style calendar, time-zone globe | L | one at a time |
+| L-7 | **"Size of" zoom-out.** Sky → atmosphere layers → planets, and down through the ground layers | L | icebox-ish |
 
 ## P1: Stations and radio (the differentiator)
 
@@ -103,6 +121,7 @@ product and tests the ingest API. Each stage is usable on its own.
 2. P0-3 + P0-4: build `/api/v1/now` on NWS.
 3. P0-5: wire `site/index.html` to it (`/api/v1/whereami` → `/api/v1/now`).
 4. H-0: order an RTL-SDR dongle and get rtl_433 running.
+5. L-1/L-2: review the scene prototype, then try it on the Portrait once L-3 lands.
 
 ## Open questions
 
