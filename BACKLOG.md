@@ -30,7 +30,7 @@ Size: S (≤ a day) · M (a few days) · L (a week or more).
 | P0-2 | **Monorepo + Cloudflare.** ~~Bring the live site in~~, ~~merge wxr-api in as `api/`~~, ~~serve site + API from one Worker~~ (all done). **Remaining (you):** set Pages source to GitHub Actions, push, then run the Cloudflare cutover steps in the README. | S | push + cutover left |
 | P0-3 | **Provider-agnostic data model.** Define one normalized `Observation` / `Forecast` / `Alert` shape: SI units internally, ISO timestamps with timezone, and a `source` + `confidence` on every field. The front end only ever sees this shape. | S | done: `api/src/model.js`. Confidence comes from NWS QC flags on observations (rejected values are dropped) and is `medium` for forecasts |
 | P0-4 | **`/api/v1/now?lat=&lon=` backed by NWS.** Call `api.weather.gov/points` → gridpoint forecast + hourly + nearest observation station + active alerts. NWS needs no key but wants a `User-Agent` with a contact (`NWS_USER_AGENT` var/secret). Cache by geohash-5 for about 5–10 minutes. Return a clear "outside US coverage" response for non-US points. IP location is already done: `/api/v1/whereami` uses Cloudflare's geolocation, so ipstack is no longer needed. | M | done: `api/src/now.js` + `providers/nws.js`. No lat/lon falls back to IP; skips stale stations; partial failures return what worked. Set a real contact with `wrangler secret put NWS_USER_AGENT` before launch |
-| P0-5 | **Wire the live mockup to real data.** `site/index.html` is a polished static mockup: no scripts, all numbers hardcoded. Keep the terminal look, and port in the fetch, favicon and marquee logic from `prototypes/dashboard-vue.html`, pointed at `/api/v1/now`. Change the source tags to NWS. Mark each panel **live**, **sample** or **coming soon**; the ADS-B, lightning and mesh panels stay "coming soon" until they're real. | M | the "LIVE" badge on fake data is the biggest trust risk today |
+| P0-5 | **Wire the live mockup to real data.** `site/index.html` is a polished static mockup: no scripts, all numbers hardcoded. Keep the terminal look, and port in the fetch, favicon and marquee logic from `prototypes/dashboard-vue.html`, pointed at `/api/v1/now`. Change the source tags to NWS. Mark each panel **live**, **sample** or **coming soon**; the ADS-B, lightning and mesh panels stay "coming soon" until they're real. | M | done. Panels show LIVE / STALE (obs > 2 h) / NO DATA / SOON; refreshes every 10 min; NWS alerts drive the favicon (red ⚠️ for Severe/Extreme) and lead the title marquee. Moon phase is a local approximation. Map and layers are SOON. |
 
 ## H: Build the wxr station (hardware track, runs in parallel)
 
@@ -119,7 +119,7 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 
 1. **You:** flip GitHub Pages to "GitHub Actions", push, then do the Cloudflare cutover (README, about 30 min plus DNS propagation).
 2. ~~P0-3 + P0-4: build `/api/v1/now` on NWS.~~ Done.
-3. P0-5: wire `site/index.html` to it (`/api/v1/whereami` → `/api/v1/now`).
+3. ~~P0-5: wire `site/index.html` to it.~~ Done (it calls `/api/v1/now` directly, which falls back to IP location).
 4. H-0: order an RTL-SDR dongle and get rtl_433 running.
 5. L-1/L-2: review the scene prototype, then try it on the Portrait once L-3 lands.
 

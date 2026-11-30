@@ -70,7 +70,7 @@ body { background: #080c0e; }
 
 .grid {
   display: grid;
-  grid-template-columns: 220px 1fr 180px;
+  grid-template-columns: 220px minmax(0, 1fr) 180px;
   gap: 1px;
   background: #0f1a14;
   min-height: calc(100vh - 37px);
@@ -541,6 +541,47 @@ body { background: #080c0e; }
 }
 
 .ticker-msg.active { color: #4a9adf; }
+/* Panel status tags: every panel says whether its data is real (P0-5). */
+.tag {
+  display: inline-block;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  margin-left: 6px;
+  padding: 0 3px;
+  border: 1px solid #1a2a22;
+  color: #4a6a58;
+  vertical-align: 1px;
+}
+.tag.live { color: #4dffa0; border-color: #1a4a2e; }
+.tag.stale, .tag.sample { color: #e8a020; border-color: #4a3a10; }
+.tag.off { color: #df4a4a; border-color: #4a1a1a; }
+
+.status-item.warn { color: #e8a020; }
+.status-item.off { color: #df4a4a; }
+.status-dot.idle { background: #4a6a58; animation: none; }
+.status-dot.warn { background: #e8a020; }
+.status-dot.off { background: #df4a4a; animation: none; }
+
+.alert-type.danger { color: #df4a4a; }
+.alert-type.soon { color: #4a6a58; }
+
+.soon .map-crosshair::before, .soon .map-crosshair::after, .soon .map-dot { background: #2a5c3a; }
+.layer-panel.soon .layer-toggle { opacity: 0.35; cursor: not-allowed; }
+
+.loc-note {
+  margin-top: 8px;
+  font-size: 10px;
+  color: #6a9a7a;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+
+@media (max-width: 720px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .loc-panel, .big-temp-panel, .alerts-panel, .signals-panel, .forecast-panel, .map-panel, .layer-panel, .footer-bar {
+    grid-column: 1; grid-row: auto;
+  }
+  .status-row { gap: 10px; }
+}
 </style>
 </head>
 <body>
@@ -548,228 +589,406 @@ body { background: #080c0e; }
   <div class="topbar">
     <div class="wordmark">wxr<span>.</span>fm</div>
     <div class="status-row">
-      <div class="status-item active"><span class="status-dot"></span>LIVE</div>
-      <div class="status-item">OWM</div>
-      <div class="status-item">NWS</div>
-      <div class="status-item">BLITZ</div>
-      <div class="status-item">ADSB</div>
+      <div class="status-item" id="status"><span class="status-dot idle" id="status-dot"></span><span id="status-text">LOADING</span></div>
+      <div class="status-item" id="src-nws">NWS</div>
+      <div class="status-item" title="coming soon">BLITZ</div>
+      <div class="status-item" title="coming soon">ADSB</div>
+      <div class="status-item" title="coming soon">MESH</div>
     </div>
   </div>
 
   <div class="grid">
 
     <div class="panel loc-panel">
-      <div class="panel-label">location</div>
-      <div class="loc-name">Charlotte<br>NC</div>
-      <div class="loc-coords">35.2134° N · 80.8262° W</div>
+      <div class="panel-label">location<span class="tag" id="tag-loc">…</span></div>
+      <div class="loc-name" id="loc-name">Locating…</div>
+      <div class="loc-coords" id="loc-coords">&nbsp;</div>
       <div class="loc-meta">
-        <div class="meta-row"><span>elev</span><span>748 ft</span></div>
-        <div class="meta-row"><span>zone</span><span>NCC119</span></div>
-        <div class="meta-row"><span>updated</span><span>21:58:21</span></div>
-        <div class="meta-row"><span>src</span><span>OWM / PWS</span></div>
+        <div class="meta-row"><span>station</span><span id="meta-station">—</span></div>
+        <div class="meta-row"><span>geohash</span><span id="meta-geohash">—</span></div>
+        <div class="meta-row"><span>observed</span><span id="meta-observed">—</span></div>
+        <div class="meta-row"><span>src</span><span id="meta-src">—</span></div>
       </div>
+      <div class="loc-note" id="loc-note" hidden></div>
     </div>
 
     <div class="panel big-temp-panel">
       <div class="scanline"></div>
-      <div class="big-temp">42</div>
+      <div class="big-temp" id="temp">--</div>
       <div class="temp-unit">°F</div>
       <div class="temp-meta">
-        <div class="temp-hi-lo">H <span>44°</span> · L <span>39°</span></div>
-        <div class="sky-desc">Overcast clouds</div>
-        <div class="sky-desc" style="margin-top:4px; font-size:10px; color: #2a5c3a;">feels like 37°</div>
+        <div class="temp-hi-lo">H <span id="temp-hi">--</span> · L <span id="temp-lo">--</span></div>
+        <div class="sky-desc" id="sky">&nbsp;</div>
+        <div class="sky-desc" id="feels" style="margin-top:4px; font-size:10px; color: #2a5c3a;">&nbsp;</div>
       </div>
     </div>
 
     <div class="panel alerts-panel">
       <div class="panel-label">signals</div>
+      <div id="alerts"></div>
       <div class="alert-item">
-        <div class="alert-type warn">▲ WIND ADVISORY</div>
-        <div class="alert-text">Gusts to 35mph possible overnight</div>
-        <div class="alert-time">NWS · expires 06:00</div>
+        <div class="alert-type info" id="moon-type">◌ MOON</div>
+        <div class="alert-text" id="moon-text">—</div>
+        <div class="alert-time">celestial calc · approx</div>
       </div>
       <div class="alert-item">
-        <div class="alert-type info">↗ ADSB ACTIVE</div>
-        <div class="alert-text">4 aircraft overhead 15–35k ft</div>
-        <div class="alert-time">live · adsbexchange</div>
+        <div class="alert-type soon">↗ ADSB<span class="tag">SOON</span></div>
+        <div class="alert-text">Aircraft overhead</div>
+        <div class="alert-time">not connected yet</div>
       </div>
       <div class="alert-item">
-        <div class="alert-type clear">◉ LIGHTNING</div>
-        <div class="alert-text">No strikes within 50 mi · 2h quiet</div>
-        <div class="alert-time">blitzortung.org</div>
-      </div>
-      <div class="alert-item">
-        <div class="alert-type info">◌ MOON</div>
-        <div class="alert-text">Waxing gibbous · 78% · rises 15:42</div>
-        <div class="alert-time">celestial calc</div>
+        <div class="alert-type soon">◉ LIGHTNING<span class="tag">SOON</span></div>
+        <div class="alert-text">Strikes nearby</div>
+        <div class="alert-time">not connected yet</div>
       </div>
       <div class="alert-item" style="border:none">
-        <div class="alert-type" style="color:#4a6a58">— MESH</div>
-        <div class="alert-text">No nodes paired · tap to configure</div>
-        <div class="alert-time">meshtastic / aprs</div>
+        <div class="alert-type soon">— MESH<span class="tag">SOON</span></div>
+        <div class="alert-text">Meshtastic / APRS nodes</div>
+        <div class="alert-time">not connected yet</div>
       </div>
     </div>
 
     <div class="panel signals-panel">
-      <div class="panel-label">environment</div>
+      <div class="panel-label">environment<span class="tag" id="tag-env">…</span></div>
       <div class="signal-grid">
         <div class="sig-card">
           <div class="sig-label">wind</div>
-          <div class="sig-val">12<span class="sig-unit">mph NNW</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill active" style="width:35%"></div></div>
+          <div class="sig-val"><span id="env-wind">--</span><span class="sig-unit" id="env-wind-unit">mph</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-wind" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">gust</div>
+          <div class="sig-val"><span id="env-gust">--</span><span class="sig-unit">mph</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill warn" id="bar-gust" style="width:0%"></div></div>
         </div>
         <div class="sig-card">
           <div class="sig-label">pressure</div>
-          <div class="sig-val">1026<span class="sig-unit">hPa</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill hi" style="width:72%"></div></div>
+          <div class="sig-val"><span id="env-pressure">--</span><span class="sig-unit">hPa</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill hi" id="bar-pressure" style="width:0%"></div></div>
         </div>
         <div class="sig-card">
           <div class="sig-label">humidity</div>
-          <div class="sig-val">49<span class="sig-unit">%</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill active" style="width:49%"></div></div>
-        </div>
-        <div class="sig-card">
-          <div class="sig-label">uv index</div>
-          <div class="sig-val">0<span class="sig-unit">nil</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill" style="width:0%"></div></div>
+          <div class="sig-val"><span id="env-humidity">--</span><span class="sig-unit">%</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-humidity" style="width:0%"></div></div>
         </div>
         <div class="sig-card">
           <div class="sig-label">visibility</div>
-          <div class="sig-val">10<span class="sig-unit">mi</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill active" style="width:100%"></div></div>
+          <div class="sig-val"><span id="env-visibility">--</span><span class="sig-unit">mi</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-visibility" style="width:0%"></div></div>
         </div>
         <div class="sig-card">
           <div class="sig-label">dew point</div>
-          <div class="sig-val">23<span class="sig-unit">°F</span></div>
-          <div class="sig-bar"><div class="sig-bar-fill hi" style="width:28%"></div></div>
+          <div class="sig-val"><span id="env-dewpoint">--</span><span class="sig-unit">°F</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill hi" id="bar-dewpoint" style="width:0%"></div></div>
         </div>
       </div>
     </div>
 
     <div class="panel forecast-panel">
-      <div class="panel-label">forecast · 3hr intervals</div>
-      <div class="forecast-strip">
-        <div class="fc-slot now">
-          <div class="fc-time now-label">NOW</div>
-          <div class="fc-temp">42°</div>
-          <div class="fc-sky">OVC</div>
-          <div class="fc-hum">49%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">03:00</div>
-          <div class="fc-temp cold">42°</div>
-          <div class="fc-sky">OVC</div>
-          <div class="fc-hum">49%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">06:00</div>
-          <div class="fc-temp cold">41°</div>
-          <div class="fc-sky">OVC</div>
-          <div class="fc-hum">48%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">09:00</div>
-          <div class="fc-temp cold">38°</div>
-          <div class="fc-sky">SCT</div>
-          <div class="fc-hum">53%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">12:00</div>
-          <div class="fc-temp cold">40°</div>
-          <div class="fc-sky">FEW</div>
-          <div class="fc-hum">44%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">15:00</div>
-          <div class="fc-temp">45°</div>
-          <div class="fc-sky">CLR</div>
-          <div class="fc-hum">38%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">18:00</div>
-          <div class="fc-temp">43°</div>
-          <div class="fc-sky">FEW</div>
-          <div class="fc-hum">42%</div>
-        </div>
-        <div class="fc-slot">
-          <div class="fc-time">21:00</div>
-          <div class="fc-temp cold">39°</div>
-          <div class="fc-sky">SCT</div>
-          <div class="fc-hum">51%</div>
-        </div>
-      </div>
+      <div class="panel-label">forecast · 3hr intervals<span class="tag" id="tag-fc">…</span></div>
+      <div class="forecast-strip" id="forecast"></div>
     </div>
 
-    <div class="panel map-panel">
+    <div class="panel map-panel soon">
       <div class="map-placeholder">
         <div class="map-grid-lines"></div>
-        <div class="map-label">radar · local area · 50mi radius</div>
+        <div class="map-label">radar · local area<span class="tag">SOON</span></div>
         <div class="map-crosshair"></div>
         <div class="map-dot"></div>
-        <div class="map-ring"></div>
-        <div class="map-ring"></div>
-        <div class="map-ring"></div>
-        <div class="lightning-dot" style="top:38%;left:62%"></div>
-        <div class="lightning-dot" style="top:55%;left:71%"></div>
-        <div class="plane-dot" style="top:30%;left:40%"></div>
-        <div class="plane-dot" style="top:45%;left:58%"></div>
-        <div class="plane-dot" style="top:65%;left:35%"></div>
-        <div class="plane-dot" style="top:25%;left:55%"></div>
       </div>
     </div>
 
-    <div class="panel layer-panel">
-      <div class="panel-label">layers</div>
-      <div class="layer-row">
-        <div class="layer-name">radar</div>
-        <div class="layer-toggle on" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row">
-        <div class="layer-name">lightning</div>
-        <div class="layer-toggle on" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row">
-        <div class="layer-name">aircraft</div>
-        <div class="layer-toggle on" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row">
-        <div class="layer-name">alerts</div>
-        <div class="layer-toggle on" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row">
-        <div class="layer-name">webcams</div>
-        <div class="layer-toggle" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row">
-        <div class="layer-name">mesh nodes</div>
-        <div class="layer-toggle" onclick="this.classList.toggle('on')"></div>
-      </div>
-      <div class="layer-row" style="border:none">
-        <div class="layer-name">scanner</div>
-        <div class="layer-toggle" onclick="this.classList.toggle('on')"></div>
-      </div>
+    <div class="panel layer-panel soon">
+      <div class="panel-label">layers<span class="tag">SOON</span></div>
+      <div class="layer-row"><div class="layer-name">radar</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">lightning</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">aircraft</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">alerts</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">webcams</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">mesh nodes</div><div class="layer-toggle"></div></div>
+      <div class="layer-row" style="border:none"><div class="layer-name">scanner</div><div class="layer-toggle"></div></div>
     </div>
 
-    <div class="footer-bar" style="grid-column: 1/4;">
-      <div class="footer-item">SRC <span>4</span></div>
-      <div class="footer-item">LAT <span>+0.2s</span></div>
+    <div class="footer-bar">
+      <div class="footer-item">SRC <span id="foot-src">0</span></div>
+      <div class="footer-item">LAT <span id="foot-lat">--</span></div>
       <div class="ticker">
-        <div class="ticker-inner">
-          <span class="ticker-msg active">↗ ADSB · DAL1842 · B739 · FL320 · 14mi NE</span>
-          <span class="ticker-msg">PRESSURE STEADY · 1026 hPa · trend flat 3h</span>
-          <span class="ticker-msg active">NWS · WIND ADVISORY IN EFFECT UNTIL 6AM</span>
-          <span class="ticker-msg">MOON 78% · RISE 15:42 · SET 05:14</span>
-          <span class="ticker-msg">NO PWS PAIRED · CONFIGURE AT /station</span>
-          <span class="ticker-msg active">↗ ADSB · DAL1842 · B739 · FL320 · 14mi NE</span>
-          <span class="ticker-msg">PRESSURE STEADY · 1026 hPa · trend flat 3h</span>
-          <span class="ticker-msg active">NWS · WIND ADVISORY IN EFFECT UNTIL 6AM</span>
-          <span class="ticker-msg">MOON 78% · RISE 15:42 · SET 05:14</span>
-          <span class="ticker-msg">NO PWS PAIRED · CONFIGURE AT /station</span>
-        </div>
+        <div class="ticker-inner" id="ticker"></div>
       </div>
     </div>
 
   </div>
 </div>
+
+<script>
+/*
+ * wxr.fm front end: one call to /api/v1/now (see api/src/model.js for the shape).
+ * Values arrive in SI units; everything is converted for display here.
+ * Location: ?lat=&lon= or a /lat,lon path; otherwise the API uses IP location.
+ */
+(() => {
+  const REFRESH_MS = 10 * 60 * 1000;
+  const STALE_MS = 2 * 60 * 60 * 1000;
+  const $ = (id) => document.getElementById(id);
+
+  // --- Units (display only; P2-4 will make these switchable) ---------------------
+  const v = (f) => (f && f.value != null ? f.value : null);
+  const fmt = (n, digits = 0) => (n == null ? '--' : n.toFixed(digits));
+  const toF = (c) => (c == null ? null : c * 9 / 5 + 32);
+  const toMph = (ms) => (ms == null ? null : ms * 2.236936);
+  const toHpa = (pa) => (pa == null ? null : pa / 100);
+  const toMi = (m) => (m == null ? null : m / 1609.344);
+  const pct = (n, lo, hi) => (n == null ? 0 : Math.max(0, Math.min(100, ((n - lo) / (hi - lo)) * 100)));
+  const COMPASS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  const compass = (deg) => (deg == null ? '' : COMPASS[Math.round(deg / 22.5) % 16]);
+
+  // --- Request ------------------------------------------------------------------
+  function query() {
+    const q = new URLSearchParams(location.search);
+    if (q.has('lat') && q.has('lon')) return `?lat=${encodeURIComponent(q.get('lat'))}&lon=${encodeURIComponent(q.get('lon'))}`;
+    const m = decodeURIComponent(location.pathname).match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
+    return m ? `?lat=${m[1]}&lon=${m[2]}` : '';
+  }
+
+  let data = null;
+  let tz;
+
+  async function load() {
+    const t0 = performance.now();
+    try {
+      const res = await fetch(`/api/v1/now${query()}`, { headers: { accept: 'application/json' } });
+      const body = await res.json().catch(() => ({}));
+      $('foot-lat').textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      if (!res.ok) return showError(body, res.status);
+      data = body;
+      render();
+    } catch (err) {
+      showError({ message: 'Could not reach wxr.fm. Check your connection.' }, 0);
+    }
+  }
+
+  // --- Render ---------------------------------------------------------------------
+  function render() {
+    const d = data;
+    const o = d.observation;
+    tz = d.location.timezone || undefined;
+    const obsAge = o ? Date.now() - Date.parse(o.time) : Infinity;
+    const fresh = obsAge < STALE_MS;
+    const partial = d.errors && d.errors.length > 0;
+
+    setStatus(partial || !fresh ? 'warn' : 'live', partial ? 'PARTIAL' : fresh ? 'LIVE' : 'STALE');
+    $('src-nws').className = 'status-item active';
+    $('foot-src').textContent = d.sources.length;
+
+    // Location
+    const [city, state] = (d.location.name || 'Unknown place').split(', ');
+    $('loc-name').replaceChildren(city, ...(state ? [document.createElement('br'), state] : []));
+    $('loc-coords').textContent = `≈ ${coord(d.location.lat, 'N', 'S')} · ${coord(d.location.lon, 'E', 'W')}`;
+    $('meta-geohash').textContent = d.location.geohash;
+    $('meta-src').textContent = `NWS${d.location.from === 'ip' ? ' · IP loc' : ''}`;
+    $('meta-station').textContent = o && o.station ? `${o.station.id} · ${fmt(toMi(v(o.station.distance)))} mi` : '—';
+    $('meta-observed').textContent = o ? time(o.time) : '—';
+    setTag('tag-loc', 'live');
+    note(partial ? `Some data is missing right now: ${d.errors.map((e) => e.part).join(', ')}.` : '');
+
+    // Temperature: the station reading, or the current forecast hour if there isn't one.
+    const h0 = d.hourly[0];
+    const temp = v(o && o.temperature) ?? v(h0 && h0.temperature);
+    $('temp').textContent = fmt(toF(temp));
+    const day = d.daily.find((p) => p.isDaytime);
+    const night = d.daily.find((p) => !p.isDaytime);
+    $('temp-hi').textContent = day ? `${fmt(toF(v(day.temperature)))}°` : '--';
+    $('temp-lo').textContent = night ? `${fmt(toF(v(night.temperature)))}°` : '--';
+    const sky = (o && o.summary) || (h0 && h0.summary) || '';
+    $('sky').textContent = sky || ' ';
+    const feels = v(o && o.feelsLike);
+    $('feels').textContent = feels != null ? `feels like ${fmt(toF(feels))}°`
+      : v(o && o.temperature) == null && h0 ? 'forecast · no station reading' : ' ';
+
+    // Environment
+    const wind = toMph(v(o && o.windSpeed));
+    const gust = toMph(v(o && o.windGust));
+    const hpa = toHpa(v(o && o.pressure));
+    const hum = v(o && o.humidity);
+    const vis = toMi(v(o && o.visibility));
+    const dew = toF(v(o && o.dewpoint));
+    $('env-wind').textContent = fmt(wind);
+    $('env-wind-unit').textContent = `mph ${compass(v(o && o.windDirection))}`.trim();
+    $('env-gust').textContent = fmt(gust);
+    $('env-pressure').textContent = fmt(hpa);
+    $('env-humidity').textContent = fmt(hum);
+    $('env-visibility').textContent = fmt(vis);
+    $('env-dewpoint').textContent = fmt(dew);
+    bar('bar-wind', pct(wind, 0, 40));
+    bar('bar-gust', pct(gust, 0, 60));
+    bar('bar-pressure', pct(hpa, 980, 1040));
+    bar('bar-humidity', pct(hum, 0, 100));
+    bar('bar-visibility', pct(vis, 0, 10));
+    bar('bar-dewpoint', pct(dew, 0, 75));
+    setTag('tag-env', o ? (fresh ? 'live' : 'stale') : 'off');
+
+    renderForecast(d.hourly);
+    renderAlerts(d.alerts);
+    renderMoon();
+    renderTicker(d, hpa);
+    setFavicon(d.alerts, sky, h0 ? h0.isDaytime : true);
+    setMarquee(d, temp, sky);
+  }
+
+  function renderForecast(hourly) {
+    const slots = hourly.filter((_, i) => i % 3 === 0).slice(0, 16);
+    $('forecast').replaceChildren(...slots.map((p, i) => {
+      const t = toF(v(p.temperature));
+      const slot = el('div', `fc-slot${i === 0 ? ' now' : ''}`);
+      slot.append(
+        el('div', `fc-time${i === 0 ? ' now-label' : ''}`, i === 0 ? 'NOW' : time(p.start)),
+        el('div', `fc-temp${t != null && t < 45 ? ' cold' : t != null && t > 80 ? ' warm' : ''}`, `${fmt(t)}°`),
+        el('div', 'fc-sky', p.summary || ''),
+        el('div', 'fc-hum', `${fmt(v(p.precipChance))}% precip`),
+      );
+      return slot;
+    }));
+    setTag('tag-fc', slots.length ? 'live' : 'off');
+  }
+
+  function renderAlerts(alerts) {
+    if (!alerts.length) {
+      const item = el('div', 'alert-item');
+      item.append(el('div', 'alert-type clear', '◉ NWS ALERTS'), el('div', 'alert-text', 'No active alerts here'), el('div', 'alert-time', 'NWS · live'));
+      return $('alerts').replaceChildren(item);
+    }
+    $('alerts').replaceChildren(...alerts.map((a) => {
+      const severe = a.severity === 'Extreme' || a.severity === 'Severe';
+      const item = el('div', 'alert-item');
+      item.title = a.description || '';
+      item.append(
+        el('div', `alert-type ${severe ? 'danger' : 'warn'}`, `▲ ${a.event.toUpperCase()}`),
+        el('div', 'alert-text', a.headline || a.area || ''),
+        el('div', 'alert-time', `NWS · ${a.expires ? `until ${dayTime(a.expires)}` : 'in effect'}`),
+      );
+      return item;
+    }));
+  }
+
+  // Mean synodic month from a known new moon; good to within about a day.
+  function renderMoon() {
+    const SYNODIC = 29.530588853;
+    const age = (((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % SYNODIC + SYNODIC) % SYNODIC;
+    const lit = Math.round((1 - Math.cos((2 * Math.PI * age) / SYNODIC)) / 2 * 100);
+    const waxing = age < SYNODIC / 2;
+    const name = lit <= 3 ? 'New moon' : lit >= 97 ? 'Full moon'
+      : lit >= 45 && lit <= 55 ? (waxing ? 'First quarter' : 'Last quarter')
+      : `${waxing ? 'Waxing' : 'Waning'} ${lit < 50 ? 'crescent' : 'gibbous'}`;
+    $('moon-text').textContent = `${name} · ${lit}%`;
+  }
+
+  function renderTicker(d, hpa) {
+    const msgs = [];
+    for (const a of d.alerts) msgs.push([`NWS · ${a.event.toUpperCase()}${a.expires ? ` UNTIL ${dayTime(a.expires).toUpperCase()}` : ''}`, true]);
+    if (d.daily[0]) msgs.push([`${d.daily[0].name.toUpperCase()} · ${d.daily[0].summary || ''}`.toUpperCase(), false]);
+    if (hpa != null) msgs.push([`PRESSURE ${fmt(hpa)} hPa`, false]);
+    if (d.observation && d.observation.station) msgs.push([`OBS ${d.observation.station.id} · ${d.observation.station.name || ''}`.toUpperCase(), false]);
+    msgs.push(['NO PWS PAIRED · STATION SUPPORT COMING SOON', false]);
+    const spans = msgs.map(([text, active]) => el('span', `ticker-msg${active ? ' active' : ''}`, text));
+    // Twice, so the -50% scroll loops seamlessly.
+    $('ticker').replaceChildren(...spans, ...spans.map((s) => s.cloneNode(true)));
+  }
+
+  function showError(body, status) {
+    const outside = body && body.error === 'outside_coverage';
+    setStatus('off', outside ? 'NO COVERAGE' : 'OFFLINE');
+    $('src-nws').className = 'status-item';
+    $('loc-name').textContent = outside ? 'Outside the US' : 'No data';
+    if (body && body.location) {
+      $('loc-coords').textContent = `≈ ${coord(body.location.lat, 'N', 'S')} · ${coord(body.location.lon, 'E', 'W')}`;
+      $('meta-geohash').textContent = body.location.geohash;
+    }
+    note(outside
+      ? 'wxr.fm covers the US (NWS) for now. Global coverage is on the roadmap.'
+      : (body && body.message) || `Something went wrong (${status}).`);
+    for (const id of ['tag-loc', 'tag-env', 'tag-fc']) setTag(id, 'off');
+    if (!data) setMarquee(null);
+  }
+
+  // --- Favicon + title marquee (ported from prototypes/dashboard-vue.html) ---------
+  function setFavicon(alerts, summary, isDay) {
+    const severe = alerts.some((a) => a.severity === 'Extreme' || a.severity === 'Severe');
+    const emoji = severe ? '⚠️' : alerts.length ? '❗' : skyEmoji(summary, isDay);
+    const bg = severe ? "<rect width='100' height='100' rx='20' fill='#c0392b'/>" : '';
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>${bg}<text y='0.9em' font-size='${bg ? 80 : 90}' x='${bg ? 8 : 0}'>${emoji}</text></svg>`;
+    $('favicon').href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  function skyEmoji(s, isDay) {
+    s = (s || '').toLowerCase();
+    if (/thunder|t-storm/.test(s)) return '⛈️';
+    if (/snow|flurr|sleet|ice/.test(s)) return '🌨️';
+    if (/shower/.test(s)) return '🌦️';
+    if (/rain|drizzle/.test(s)) return '🌧️';
+    if (/fog|haze|smoke|mist/.test(s)) return '🌫️';
+    if (/overcast|^cloudy|mostly cloudy/.test(s)) return '☁️';
+    if (/partly|mostly sunny|mostly clear|few clouds/.test(s)) return isDay ? '🌤️' : '☁️';
+    if (/sunny|clear|fair/.test(s)) return isDay ? '☀️' : '🌙';
+    if (/wind|breez/.test(s)) return '🌬️';
+    return '🌦️';
+  }
+
+  let marquee = 'wxr.fm    ';
+  let marqueeIndex = 0;
+  function setMarquee(d, temp, sky) {
+    const parts = [];
+    if (d) {
+      for (const a of d.alerts) parts.push(`⚠ ${a.event}`);
+      if (temp != null) parts.push(`${fmt(toF(temp))}°F`);
+      if (sky) parts.push(sky);
+      if (d.location.name) parts.push(d.location.name);
+    }
+    parts.push('wxr.fm');
+    marquee = parts.join('  ·  ') + '    ';
+    marqueeIndex = 0;
+    document.title = marquee;
+  }
+  setInterval(() => {
+    if (document.hidden) return;
+    document.title = marquee.slice(marqueeIndex) + marquee.slice(0, marqueeIndex);
+    marqueeIndex = (marqueeIndex + 1) % marquee.length;
+  }, 250);
+
+  // --- Small helpers ------------------------------------------------------------------
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function setStatus(kind, text) {
+    $('status').className = `status-item ${kind === 'live' ? 'active' : kind}`;
+    $('status-dot').className = `status-dot ${kind === 'live' ? '' : kind}`;
+    $('status-text').textContent = text;
+  }
+  function setTag(id, kind) {
+    const label = { live: 'LIVE', stale: 'STALE', off: 'NO DATA', sample: 'SAMPLE' }[kind];
+    $(id).className = `tag ${kind}`;
+    $(id).textContent = label;
+  }
+  function note(text) {
+    $('loc-note').hidden = !text;
+    $('loc-note').textContent = text;
+  }
+  function bar(id, w) { $(id).style.width = `${w}%`; }
+  function coord(n, pos, neg) { return n == null ? '--' : `${Math.abs(n).toFixed(4)}° ${n >= 0 ? pos : neg}`; }
+  function time(iso) {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
+  }
+  function dayTime(iso) {
+    return new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz });
+  }
+
+  load();
+  setInterval(load, REFRESH_MS);
+  // The observation can go stale while the tab sits open; re-render the age-based tags.
+  setInterval(() => data && render(), 60 * 1000);
+})();
+</script>
 </body>
 </html>

@@ -13,7 +13,7 @@ Meshtastic/LoRa, ADS-B, lightning, NOAA Weather Radio), alongside the usual fore
 | Path | What it is |
 |---|---|
 | `BACKLOG.md` | Prioritized backlog. Start here. |
-| `site/` | The public site: static files served at wxr.fm. `index.html` is still a static mockup (BACKLOG P0-5). |
+| `site/` | The public site: static files served at wxr.fm. `index.html` loads `/api/v1/now` (no build step, no framework). Each panel is tagged LIVE, STALE, NO DATA or SOON. Location comes from `?lat=&lon=`, a `/lat,lon` path, or IP. |
 | `api/` | Cloudflare Worker. Serves `site/` as static assets and handles `/api/*`. |
 | `docs/` | Product notes, the analog-scene concept and sketches, the sensor/station wishlist, and the location-resolution flow diagram. |
 | `prototypes/` | Single-file experiments: the analog light-field scene (`scene/`), Vue dashboard (OpenWeather), animated favicon, scrolling title. Not deployed. |
@@ -50,7 +50,7 @@ Endpoints:
 | `/api/v1/whereami` | IP location from Cloudflare (no key) |
 | `/api/v1/now?lat=&lon=` | Current observation, 48 h hourly, 7-day forecast and active alerts from NWS, in the normalized model (`api/src/model.js`: SI units, every value a `{ value, unit, source, confidence }` field). Omit `lat`/`lon` to use IP location. Cached per geohash-5 cell (~5 km) for 10 min. Non-US points get `404 { error: "outside_coverage" }`; an NWS outage gets `502`. If one part fails (e.g. hourly), the rest still returns and `errors` says what's missing. |
 
-The next step is wiring `site/index.html` to `/api/v1/now` (BACKLOG P0-5).
+`site/index.html` uses `/api/v1/now`. Next up is station ingest (BACKLOG P1-1).
 
 ## Cloudflare cutover (one time)
 
