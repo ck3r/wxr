@@ -1,0 +1,234 @@
+/**
+ * National Weather Service adapter (api.weather.gov). US only, no key.
+ *
+ * Flow for one point:
+ *   /points/{lat},{lon}  → grid office, forecast URLs, station list, time zone, place name
+ *   then in parallel:
+ *     forecast (daily periods) · forecastHourly · nearest station's latest observation · active alerts
+ *
+ * Only /points failing is fatal. Any other part that fails is reported in `errors`
+ * and the rest of the response still goes out.
+ *
+ * NWS wants a User-Agent with a contact: env.NWS_USER_AGENT.
+ * Docs: https://www.weather.gov/documentation/services-web-api
+ */
+import { UNITS, field, compassToDegrees, haversine } from '../model.js';
+
+export const SOURCE = 'nws';
+const BASE = 'https://api.weather.gov';
+const TIMEOUT_MS = 8000;
+const HOURLY_LIMIT = 48;
+const DAILY_LIMIT = 14;
+const MAX_STATIONS = 3;
+const STALE_OBS_MS = 2 * 60 * 60 * 1000;
+
+export class OutsideCoverageError extends Error {
+	constructor(message = 'NWS has no data for this point (US and territories only).') {
+		super(message);
+		this.name = 'OutsideCoverageError';
+	}
+}
+
+export class UpstreamError extends Error {
+	constructor(message, status) {
+		super(message);
+		this.name = 'UpstreamError';
+		this.status = status;
+	}
+}
+
+/**
+ * @param {number} lat
+ * @param {number} lon
+ * @param {{ userAgent: string, fetch?: typeof fetch, now?: Date }} opts
+ * @returns {Promise<Omit<import('../model.js').Now, 'location' | 'generated'> & { place: { name: string | null, timezone: string | null } }>}
+ */
+export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now = new Date() }) {
+	const get = async (url) => {
+		const res = await doFetch(url, {
+			headers: { 'user-agent': userAgent, accept: 'application/geo+json' },
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+		});
+		if (!res.ok) {
+			let detail = '';
+			try {
+				detail = (await res.json())?.detail ?? '';
+			} catch {}
+			throw new UpstreamError(`NWS ${res.status} for ${new URL(url).pathname}${detail ? `: ${detail}` : ''}`, res.status);
+		}
+		return res.json();
+	};
+
+	let point;
+	try {
+		point = (await get(`${BASE}/points/${lat},${lon}`)).properties;
+	} catch (err) {
+		// NWS answers 404 for points outside its grid (oceans, other countries).
+		if (err instanceof UpstreamError && err.status === 404) throw new OutsideCoverageError();
+		throw err;
+	}
+
+	const errors = [];
+	const part = (name, promise) =>
+		promise.catch((err) => {
+			errors.push({ part: name, message: String(err?.message ?? err) });
+			return null;
+		});
+
+	const [daily, hourly, observation, alerts] = await Promise.all([
+		part('daily', get(`${point.forecast}?units=si`).then((d) => d.properties.periods.slice(0, DAILY_LIMIT).map(period))),
+		part('hourly', get(`${point.forecastHourly}?units=si`).then((d) => d.properties.periods.slice(0, HOURLY_LIMIT).map(period))),
+		part('observation', latestObservation(get, point.observationStations, lat, lon, now)),
+		part('alerts', get(`${BASE}/alerts/active?point=${lat},${lon}`).then((d) => d.features.map(alert))),
+	]);
+
+	const rel = point.relativeLocation?.properties;
+	return {
+		place: {
+			name: rel?.city ? [rel.city, rel.state].filter(Boolean).join(', ') : null,
+			timezone: point.timeZone ?? null,
+		},
+		observation,
+		hourly: hourly ?? [],
+		daily: daily ?? [],
+		alerts: alerts ?? [],
+		sources: [SOURCE],
+		errors,
+	};
+}
+
+// --- Observations ---------------------------------------------------------------
+
+/** Nearest station with a fresh temperature; falls back to the nearest one with anything. */
+async function latestObservation(get, stationsUrl, lat, lon, now) {
+	const stations = (await get(stationsUrl)).features.slice(0, MAX_STATIONS);
+	let fallback = null;
+	for (const st of stations) {
+		let obs;
+		try {
+			obs = await get(`${BASE}/stations/${st.properties.stationIdentifier}/observations/latest`);
+		} catch {
+			continue;
+		}
+		const normalized = observation(obs.properties, st, lat, lon);
+		const fresh = now - Date.parse(normalized.time) < STALE_OBS_MS;
+		if (normalized.temperature.value != null && fresh) return normalized;
+		fallback ??= normalized;
+	}
+	if (!fallback) throw new Error('no observation from the nearest stations');
+	return fallback;
+}
+
+function observation(p, station, lat, lon) {
+	const [sLon, sLat] = station.geometry?.coordinates ?? [];
+	const feelsLike = p.heatIndex?.value != null ? p.heatIndex : p.windChill;
+	return {
+		time: p.timestamp,
+		station: {
+			id: station.properties.stationIdentifier,
+			name: station.properties.name ?? null,
+			distance: field(sLat == null ? null : haversine(lat, lon, sLat, sLon), UNITS.distance, SOURCE, 'high'),
+		},
+		summary: p.textDescription || null,
+		temperature: qv(p.temperature, UNITS.temperature),
+		dewpoint: qv(p.dewpoint, UNITS.temperature),
+		humidity: qv(p.relativeHumidity, UNITS.percent),
+		windSpeed: qv(p.windSpeed, UNITS.speed),
+		windGust: qv(p.windGust, UNITS.speed),
+		windDirection: qv(p.windDirection, UNITS.bearing),
+		pressure: qv(p.seaLevelPressure?.value != null ? p.seaLevelPressure : p.barometricPressure, UNITS.pressure),
+		visibility: qv(p.visibility, UNITS.distance),
+		feelsLike: qv(feelsLike, UNITS.temperature),
+		precipLastHour: qv(p.precipitationLastHour, UNITS.precip),
+	};
+}
+
+// --- Forecast periods -------------------------------------------------------------
+
+function period(p) {
+	const conf = 'medium'; // a forecast, not a measurement
+	return {
+		start: p.startTime,
+		end: p.endTime,
+		name: p.name || null,
+		isDaytime: Boolean(p.isDaytime),
+		summary: p.shortForecast || null,
+		detail: p.detailedForecast || null,
+		temperature:
+			typeof p.temperature === 'object' && p.temperature
+				? qv(p.temperature, UNITS.temperature, conf)
+				: field(toCelsius(p.temperature, p.temperatureUnit), UNITS.temperature, SOURCE, conf),
+		dewpoint: qv(p.dewpoint, UNITS.temperature, conf),
+		humidity: qv(p.relativeHumidity, UNITS.percent, conf),
+		// NWS sends a null value when no precipitation is expected; a missing object means no data.
+		precipChance: field(p.probabilityOfPrecipitation ? (p.probabilityOfPrecipitation.value ?? 0) : null, UNITS.percent, SOURCE, conf),
+		windSpeed: field(parseWindSpeed(p.windSpeed), UNITS.speed, SOURCE, conf),
+		windDirection: field(compassToDegrees(p.windDirection), UNITS.bearing, SOURCE, conf),
+	};
+}
+
+const toCelsius = (t, unit) => (typeof t !== 'number' ? null : unit === 'F' ? ((t - 32) * 5) / 9 : t);
+
+/** "10 km/h", "5 to 15 km/h", "10 mph" → m/s, upper end of a range. */
+export function parseWindSpeed(s) {
+	const m = String(s ?? '').match(/(\d+(?:\.\d+)?)(?:\s*to\s*(\d+(?:\.\d+)?))?\s*(km\/h|mph|kt|m\/s)?/i);
+	if (!m) return null;
+	const n = Number(m[2] ?? m[1]);
+	const unit = (m[3] ?? 'km/h').toLowerCase();
+	return n * { 'km/h': 1 / 3.6, mph: 0.44704, kt: 0.514444, 'm/s': 1 }[unit];
+}
+
+// --- Alerts -------------------------------------------------------------------------
+
+function alert(f) {
+	const p = f.properties;
+	return {
+		id: p.id ?? f.id,
+		event: p.event,
+		headline: p.headline ?? null,
+		severity: p.severity ?? 'Unknown',
+		urgency: p.urgency ?? null,
+		certainty: p.certainty ?? null,
+		onset: p.onset ?? p.effective ?? null,
+		expires: p.ends ?? p.expires ?? null,
+		area: p.areaDesc ?? null,
+		description: p.description ?? null,
+		instruction: p.instruction ?? null,
+		source: SOURCE,
+	};
+}
+
+// --- NWS quantitative values ----------------------------------------------------------
+
+/** NWS unitCode → [our unit, converter]. */
+const CONVERT = {
+	'wmoUnit:degC': [UNITS.temperature, (v) => v],
+	'wmoUnit:degF': [UNITS.temperature, (v) => ((v - 32) * 5) / 9],
+	'wmoUnit:K': [UNITS.temperature, (v) => v - 273.15],
+	'wmoUnit:km_h-1': [UNITS.speed, (v) => v / 3.6],
+	'wmoUnit:m_s-1': [UNITS.speed, (v) => v],
+	'wmoUnit:Pa': [UNITS.pressure, (v) => v],
+	'wmoUnit:m': [UNITS.distance, (v) => v],
+	'wmoUnit:mm': [UNITS.precip, (v) => v],
+	'wmoUnit:percent': [UNITS.percent, (v) => v],
+	'wmoUnit:degree_(angle)': [UNITS.bearing, (v) => v],
+};
+
+/**
+ * MADIS quality-control flags on observations. Rejected or questioned values are
+ * dropped rather than shown with a low score.
+ */
+const QC = { V: 'high', G: 'high', S: 'medium', C: 'medium', Z: 'low' };
+const QC_REJECT = new Set(['X', 'Q', 'B']);
+
+/**
+ * Convert an NWS { unitCode, value, qualityControl } into a Field in `unit`.
+ * An unknown unitCode yields a null value rather than a wrongly scaled number.
+ */
+export function qv(q, unit, confidence) {
+	const known = CONVERT[q?.unitCode];
+	const conv = known && known[0] === unit ? known[1] : null;
+	if (!conv || q.value == null || QC_REJECT.has(q.qualityControl)) return field(null, unit, SOURCE);
+	const conf = confidence ?? QC[q.qualityControl] ?? 'low';
+	return field(conv(q.value), unit, SOURCE, conf);
+}

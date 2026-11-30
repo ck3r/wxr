@@ -1,0 +1,265 @@
+import { describe, it, expect } from 'vitest';
+import { SELF } from 'cloudflare:test';
+import { handleNow } from '../src/now.js';
+import { parseWindSpeed, qv } from '../src/providers/nws.js';
+import { geohashEncode, geohashCenter, compassToDegrees } from '../src/model.js';
+
+const ENV = { NWS_USER_AGENT: 'wxr.fm test' };
+const NOW = new Date('2026-11-30T15:00:00Z');
+
+// --- Fake NWS --------------------------------------------------------------------
+
+const q = (unitCode, value, qualityControl = 'V') => ({ unitCode, value, qualityControl });
+
+const fixtures = {
+	points: {
+		properties: {
+			forecast: 'https://api.weather.gov/gridpoints/GSP/119,65/forecast',
+			forecastHourly: 'https://api.weather.gov/gridpoints/GSP/119,65/forecast/hourly',
+			observationStations: 'https://api.weather.gov/gridpoints/GSP/119,65/stations',
+			timeZone: 'America/New_York',
+			relativeLocation: { properties: { city: 'Charlotte', state: 'NC' } },
+		},
+	},
+	forecast: {
+		properties: {
+			periods: [
+				{
+					name: 'Today',
+					startTime: '2026-11-30T10:00:00-05:00',
+					endTime: '2026-11-30T18:00:00-05:00',
+					isDaytime: true,
+					temperature: 12,
+					temperatureUnit: 'C',
+					probabilityOfPrecipitation: { unitCode: 'wmoUnit:percent', value: null },
+					windSpeed: '10 to 20 km/h',
+					windDirection: 'NW',
+					shortForecast: 'Sunny',
+					detailedForecast: 'Sunny, with a high near 12.',
+				},
+			],
+		},
+	},
+	hourly: {
+		properties: {
+			periods: Array.from({ length: 60 }, (_, i) => ({
+				startTime: new Date(NOW.getTime() + i * 3600e3).toISOString(),
+				endTime: new Date(NOW.getTime() + (i + 1) * 3600e3).toISOString(),
+				isDaytime: true,
+				temperature: 10,
+				temperatureUnit: 'C',
+				dewpoint: q('wmoUnit:degC', 2),
+				relativeHumidity: q('wmoUnit:percent', 55),
+				probabilityOfPrecipitation: q('wmoUnit:percent', 20),
+				windSpeed: '18 km/h',
+				windDirection: 'S',
+				shortForecast: 'Partly Cloudy',
+			})),
+		},
+	},
+	stations: {
+		features: [
+			{ properties: { stationIdentifier: 'KSTALE', name: 'Stale Airport' }, geometry: { coordinates: [-80.9, 35.2] } },
+			{ properties: { stationIdentifier: 'KCLT', name: 'Charlotte Douglas' }, geometry: { coordinates: [-80.95, 35.21] } },
+		],
+	},
+	obs: {
+		KSTALE: {
+			properties: { timestamp: '2026-11-29T03:00:00+00:00', temperature: q('wmoUnit:degC', 8), textDescription: 'Clear' },
+		},
+		KCLT: {
+			properties: {
+				timestamp: '2026-11-30T14:52:00+00:00',
+				textDescription: 'Mostly Cloudy',
+				temperature: q('wmoUnit:degC', 11.1),
+				dewpoint: q('wmoUnit:degC', 1.7, 'C'),
+				relativeHumidity: q('wmoUnit:percent', 52.3, 'Z'),
+				windSpeed: q('wmoUnit:km_h-1', 36),
+				windGust: q('wmoUnit:km_h-1', null),
+				windDirection: q('wmoUnit:degree_(angle)', 320),
+				barometricPressure: q('wmoUnit:Pa', 101500),
+				seaLevelPressure: q('wmoUnit:Pa', 101800),
+				visibility: q('wmoUnit:m', 16090, 'X'),
+				windChill: q('wmoUnit:degC', 9.5),
+				heatIndex: q('wmoUnit:degC', null),
+				precipitationLastHour: q('wmoUnit:mm', null),
+			},
+		},
+	},
+	alerts: {
+		features: [
+			{
+				id: 'urn:oid:1',
+				properties: {
+					id: 'urn:oid:1',
+					event: 'Wind Advisory',
+					headline: 'Wind Advisory until 6 PM',
+					severity: 'Moderate',
+					urgency: 'Expected',
+					certainty: 'Likely',
+					effective: '2026-11-30T09:00:00-05:00',
+					expires: '2026-11-30T18:00:00-05:00',
+					areaDesc: 'Mecklenburg',
+					description: 'Gusts to 45 mph.',
+					instruction: 'Secure outdoor objects.',
+				},
+			},
+		],
+	},
+};
+
+function fakeNws({ fail = {}, outside = false } = {}) {
+	const calls = [];
+	const fetch = async (url, init) => {
+		calls.push({ url: String(url), ua: init?.headers?.['user-agent'] });
+		const u = new URL(url);
+		const ok = (body) => Response.json(body);
+		const err = (status) => Response.json({ detail: 'nope' }, { status });
+		if (u.pathname.startsWith('/points/')) return outside ? err(404) : fail.points ? err(500) : ok(fixtures.points);
+		if (u.pathname.endsWith('/forecast/hourly')) return fail.hourly ? err(500) : ok(fixtures.hourly);
+		if (u.pathname.endsWith('/forecast')) return ok(fixtures.forecast);
+		if (u.pathname.endsWith('/stations')) return ok(fixtures.stations);
+		if (u.pathname.startsWith('/alerts/active')) return ok(fixtures.alerts);
+		const st = u.pathname.match(/^\/stations\/(\w+)\/observations\/latest$/)?.[1];
+		if (st) return ok(fixtures.obs[st]);
+		return err(404);
+	};
+	return { fetch, calls };
+}
+
+function memoryCache() {
+	const store = new Map();
+	return {
+		store,
+		match: async (req) => store.get(req.url)?.clone(),
+		put: async (req, res) => void store.set(req.url, res.clone()),
+	};
+}
+
+const get = (qs, deps, init) => handleNow(new Request(`https://wxr.fm/api/v1/now${qs}`, init), ENV, undefined, { now: NOW, ...deps });
+
+// --- Tests --------------------------------------------------------------------------
+
+describe('/api/v1/now', () => {
+	it('returns the normalized shape from NWS', async () => {
+		const nws = fakeNws();
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: nws.fetch, cache: memoryCache() });
+		expect(res.status).toBe(200);
+		expect(res.headers.get('x-wxr-cache')).toBe('miss');
+		const body = await res.json();
+
+		expect(body.location).toMatchObject({ geohash: 'dnq82', name: 'Charlotte, NC', timezone: 'America/New_York', from: 'query' });
+		expect(body.sources).toEqual(['nws']);
+		expect(body.errors).toEqual([]);
+		expect(nws.calls.every((c) => c.ua === 'wxr.fm test')).toBe(true);
+
+		// Skips the stale nearest station and uses the next fresh one.
+		const o = body.observation;
+		expect(o.station.id).toBe('KCLT');
+		expect(o.temperature).toEqual({ value: 11.1, unit: 'degC', source: 'nws', confidence: 'high' });
+		expect(o.windSpeed.value).toBe(10); // 36 km/h → 10 m/s
+		expect(o.pressure.value).toBe(101800); // prefers sea-level pressure
+		expect(o.dewpoint.confidence).toBe('medium');
+		expect(o.humidity.confidence).toBe('low');
+		expect(o.visibility).toMatchObject({ value: null, confidence: null }); // QC rejected
+		expect(o.feelsLike.value).toBe(9.5); // wind chill when no heat index
+		expect(o.windGust).toEqual({ value: null, unit: 'm/s', source: 'nws', confidence: null });
+
+		expect(body.hourly).toHaveLength(48);
+		expect(body.hourly[0]).toMatchObject({ temperature: { value: 10, unit: 'degC' }, windDirection: { value: 180 }, precipChance: { value: 20 } });
+		expect(body.hourly[0].windSpeed.value).toBe(5);
+
+		const d = body.daily[0];
+		expect(d).toMatchObject({ name: 'Today', summary: 'Sunny', precipChance: { value: 0 }, windDirection: { value: 315 } });
+		expect(d.windSpeed.value).toBeCloseTo(5.56, 2); // upper end of 10–20 km/h
+		expect(d.dewpoint).toMatchObject({ value: null, unit: 'degC' }); // not in daily periods
+
+		expect(body.alerts).toEqual([expect.objectContaining({ event: 'Wind Advisory', severity: 'Moderate', expires: '2026-11-30T18:00:00-05:00', source: 'nws' })]);
+	});
+
+	it('queries NWS at the geohash cell center and caches per cell', async () => {
+		const nws = fakeNws();
+		const cache = memoryCache();
+		await get('?lat=35.2271&lon=-80.8431', { fetch: nws.fetch, cache });
+		const pointsCall = nws.calls.find((c) => c.url.includes('/points/'));
+		const { lat, lon } = geohashCenter('dnq82');
+		expect(pointsCall.url).toBe(`https://api.weather.gov/points/${lat},${lon}`);
+
+		const before = nws.calls.length;
+		const res = await get('?lat=35.23&lon=-80.84', { fetch: nws.fetch, cache }); // same cell
+		expect(res.headers.get('x-wxr-cache')).toBe('hit');
+		expect(nws.calls.length).toBe(before);
+		expect([...cache.store.values()][0].headers.get('cache-control')).toBe('public, max-age=600');
+	});
+
+	it('keeps going when one part fails and caches that briefly', async () => {
+		const cache = memoryCache();
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { hourly: true } }).fetch, cache });
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body.hourly).toEqual([]);
+		expect(body.daily).toHaveLength(1);
+		expect(body.errors).toEqual([expect.objectContaining({ part: 'hourly' })]);
+		expect([...cache.store.values()][0].headers.get('cache-control')).toBe('public, max-age=60');
+	});
+
+	it('says clearly when a point is outside NWS coverage', async () => {
+		const res = await get('?lat=51.5&lon=-0.12', { fetch: fakeNws({ outside: true }).fetch, cache: memoryCache() });
+		expect(res.status).toBe(404);
+		expect(await res.json()).toMatchObject({ error: 'outside_coverage', location: { geohash: 'gcpuv' } });
+	});
+
+	it('returns 502 and caches nothing when NWS itself is down', async () => {
+		const cache = memoryCache();
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { points: true } }).fetch, cache });
+		expect(res.status).toBe(502);
+		expect((await res.json()).error).toBe('upstream_error');
+		expect(cache.store.size).toBe(0);
+	});
+
+	it('falls back to IP location when lat/lon are omitted', async () => {
+		const req = new Request('https://wxr.fm/api/v1/now');
+		Object.defineProperty(req, 'cf', { value: { latitude: '35.2271', longitude: '-80.8431' } });
+		const res = await handleNow(req, ENV, undefined, { fetch: fakeNws().fetch, cache: memoryCache(), now: NOW });
+		expect(res.status).toBe(200);
+		expect((await res.json()).location.from).toBe('ip');
+	});
+
+	it.each([
+		['?lat=35', 'both'],
+		['?lat=abc&lon=1', 'lat'],
+		['?lat=&lon=1', 'lat'],
+		['?lat=91&lon=1', 'lat'],
+		['?lat=1&lon=181', 'lon'],
+	])('rejects bad coordinates %s', async (qs, word) => {
+		const res = await get(qs, { fetch: fakeNws().fetch, cache: memoryCache() });
+		expect(res.status).toBe(400);
+		expect((await res.json()).message).toContain(word);
+	});
+
+	it('is routed through the Worker', async () => {
+		const res = await SELF.fetch('https://wxr.fm/api/v1/now?lat=999&lon=0');
+		expect(res.status).toBe(400);
+	});
+});
+
+describe('helpers', () => {
+	it('encodes and decodes geohashes', () => {
+		expect(geohashEncode(57.64911, 10.40744, 11)).toBe('u4pruydqqvj');
+		const c = geohashCenter('dnq82');
+		expect(geohashEncode(c.lat, c.lon, 5)).toBe('dnq82');
+	});
+
+	it('parses NWS wind strings to m/s', () => {
+		expect(parseWindSpeed('36 km/h')).toBe(10);
+		expect(parseWindSpeed('5 to 10 mph')).toBeCloseTo(4.47, 2);
+		expect(parseWindSpeed('')).toBeNull();
+	});
+
+	it('maps compass points and unknown units safely', () => {
+		expect(compassToDegrees('wsw')).toBe(247.5);
+		expect(compassToDegrees('calm')).toBeNull();
+		expect(qv({ unitCode: 'wmoUnit:furlong', value: 3 }, 'm').value).toBeNull();
+		expect(qv({ unitCode: 'wmoUnit:degF', value: 212 }, 'degC').value).toBe(100);
+	});
+});

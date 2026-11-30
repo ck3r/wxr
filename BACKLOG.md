@@ -1,6 +1,6 @@
 # wxr.fm Backlog
 
-_Last groomed: 2026-11-06_
+_Last groomed: 2026-11-30_
 
 **Focus:** hobbyist weather stations and radio. Every priority call below asks
 whether the work moves us toward "my station + the airwaves around me" or is
@@ -28,8 +28,8 @@ Size: S (≤ a day) · M (a few days) · L (a week or more).
 |---|---|---|---|
 | P0-1 | **Keep API keys out of git and client code.** The old keyed prototype now lives in gitignored `local/`; its notes moved to `docs/product-notes.md`. Keys belong only in Worker secrets (`wrangler secret put`, or `.dev.vars` locally, which is gitignored). Rotate the ipstack/OpenWeather keys if that file was ever shared; neither key is needed anymore. | S | done (keep the rule) |
 | P0-2 | **Monorepo + Cloudflare.** ~~Bring the live site in~~, ~~merge wxr-api in as `api/`~~, ~~serve site + API from one Worker~~ (all done). **Remaining (you):** set Pages source to GitHub Actions, push, then run the Cloudflare cutover steps in the README. | S | push + cutover left |
-| P0-3 | **Provider-agnostic data model.** Define one normalized `Observation` / `Forecast` / `Alert` shape: SI units internally, ISO timestamps with timezone, and a `source` + `confidence` on every field. The front end only ever sees this shape. | S | the key to going global later |
-| P0-4 | **`/api/v1/now?lat=&lon=` backed by NWS.** Call `api.weather.gov/points` → gridpoint forecast + hourly + nearest observation station + active alerts. NWS needs no key but wants a `User-Agent` with a contact (`NWS_USER_AGENT` var/secret). Cache by geohash-5 for about 5–10 minutes. Return a clear "outside US coverage" response for non-US points. IP location is already done: `/api/v1/whereami` uses Cloudflare's geolocation, so ipstack is no longer needed. | M | next |
+| P0-3 | **Provider-agnostic data model.** Define one normalized `Observation` / `Forecast` / `Alert` shape: SI units internally, ISO timestamps with timezone, and a `source` + `confidence` on every field. The front end only ever sees this shape. | S | done: `api/src/model.js`. Confidence comes from NWS QC flags on observations (rejected values are dropped) and is `medium` for forecasts |
+| P0-4 | **`/api/v1/now?lat=&lon=` backed by NWS.** Call `api.weather.gov/points` → gridpoint forecast + hourly + nearest observation station + active alerts. NWS needs no key but wants a `User-Agent` with a contact (`NWS_USER_AGENT` var/secret). Cache by geohash-5 for about 5–10 minutes. Return a clear "outside US coverage" response for non-US points. IP location is already done: `/api/v1/whereami` uses Cloudflare's geolocation, so ipstack is no longer needed. | M | done: `api/src/now.js` + `providers/nws.js`. No lat/lon falls back to IP; skips stale stations; partial failures return what worked. Set a real contact with `wrangler secret put NWS_USER_AGENT` before launch |
 | P0-5 | **Wire the live mockup to real data.** `site/index.html` is a polished static mockup: no scripts, all numbers hardcoded. Keep the terminal look, and port in the fetch, favicon and marquee logic from `prototypes/dashboard-vue.html`, pointed at `/api/v1/now`. Change the source tags to NWS. Mark each panel **live**, **sample** or **coming soon**; the ADS-B, lightning and mesh panels stay "coming soon" until they're real. | M | the "LIVE" badge on fake data is the biggest trust risk today |
 
 ## H: Build the wxr station (hardware track, runs in parallel)
@@ -60,7 +60,7 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 | L-1 | **Browser prototype** (`prototypes/scene/`): three.js scene, real sun and moon positions, sample weather, viewing angle simulated by mouse/drag, dashed "now" sun ring as an anchor | M | first pass done, needs an eyes-on review |
 | L-2 | **Pick the time mapping on real hardware.** On a Portrait, each eye is about 8 views apart, so ±6 h continuous puts about 1.7 h between your eyes. Compare continuous at ±1–3 h with 3 zones. | S | decide by eye |
 | L-3 | **Looking Glass mode.** Add `@lookingglass/webxr` (needs Looking Glass Bridge + Chrome), or render the quilt yourself (Portrait 8×6 = 48 views, Go 11×6 = 66 views). Either way, give **each view its own time** in a custom render loop. | M | the core trick |
-| L-4 | **Real data.** Forecast side from `/api/v1/now`; past side from station history (P1-1/P1-2) or NWS observations | M | after P0-4 |
+| L-4 | **Real data.** Forecast side from `/api/v1/now`; past side from station history (P1-1/P1-2) or NWS observations | M | unblocked |
 | L-5 | **Flat-screen version on wxr.fm.** Same scene, time on a scrubber; phone tilt as the "lean" | M | |
 | L-6 | **More instruments:** rain gauge, barometer with pressure trend, star/event layer (ISS, meteor showers, aurora), Stonehenge-style calendar, time-zone globe | L | one at a time |
 | L-7 | **"Size of" zoom-out.** Sky → atmosphere layers → planets, and down through the ground layers | L | icebox-ish |
@@ -118,7 +118,7 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 ## Suggested next sprint
 
 1. **You:** flip GitHub Pages to "GitHub Actions", push, then do the Cloudflare cutover (README, about 30 min plus DNS propagation).
-2. P0-3 + P0-4: build `/api/v1/now` on NWS.
+2. ~~P0-3 + P0-4: build `/api/v1/now` on NWS.~~ Done.
 3. P0-5: wire `site/index.html` to it (`/api/v1/whereami` → `/api/v1/now`).
 4. H-0: order an RTL-SDR dongle and get rtl_433 running.
 5. L-1/L-2: review the scene prototype, then try it on the Portrait once L-3 lands.

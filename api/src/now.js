@@ -1,0 +1,109 @@
+/**
+ * GET /api/v1/now?lat=&lon=   (BACKLOG P0-4)
+ *
+ * Without lat/lon it uses Cloudflare's IP location, so the front end can make one call.
+ * Requests are snapped to the center of their geohash-5 cell (~5 km) and cached per
+ * cell, so everyone in the same cell shares one set of NWS calls.
+ */
+import { geohashEncode, geohashCenter } from './model.js';
+import * as nws from './providers/nws.js';
+
+const CACHE_VERSION = 'v1';
+const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
+const CLIENT_MAX_AGE = 300;
+
+/**
+ * @param {Request} request
+ * @param {{ NWS_USER_AGENT: string }} env
+ * @param {ExecutionContext} ctx
+ * @param {{ fetch?: typeof fetch, cache?: Cache, now?: Date }} [deps]  injectable for tests
+ */
+export async function handleNow(request, env, ctx, deps = {}) {
+	const coords = readCoords(request);
+	if (coords.error) return json({ error: 'bad_request', message: coords.error }, 400, 'no-store');
+
+	const geohash = geohashEncode(coords.lat, coords.lon, 5);
+	const center = geohashCenter(geohash);
+	const cache = deps.cache ?? caches.default;
+	const key = new Request(`https://wxr.fm/__cache/now/${CACHE_VERSION}/${geohash}`);
+
+	const hit = await cache.match(key);
+	if (hit) return finish(await hit.json(), hit.status, coords.from, 'hit');
+
+	let body;
+	let status = 200;
+	let ttl;
+	try {
+		const r = await nws.getNow(center.lat, center.lon, {
+			userAgent: env.NWS_USER_AGENT,
+			fetch: deps.fetch,
+			now: deps.now,
+		});
+		body = {
+			location: { ...center, geohash, name: r.place.name, timezone: r.place.timezone },
+			observation: r.observation,
+			hourly: r.hourly,
+			daily: r.daily,
+			alerts: r.alerts,
+			sources: r.sources,
+			generated: (deps.now ?? new Date()).toISOString(),
+			errors: r.errors,
+		};
+		ttl = r.errors.length ? TTL.partial : TTL.ok;
+	} catch (err) {
+		if (err instanceof nws.OutsideCoverageError) {
+			status = 404;
+			ttl = TTL.outside;
+			body = { error: 'outside_coverage', message: err.message, location: { ...center, geohash } };
+		} else {
+			console.error('now: upstream failure', err);
+			return json({ error: 'upstream_error', message: String(err?.message ?? err) }, 502, 'no-store');
+		}
+	}
+
+	const stored = new Response(JSON.stringify(body), {
+		status,
+		headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${ttl}` },
+	});
+	const put = cache.put(key, stored);
+	ctx?.waitUntil ? ctx.waitUntil(put) : await put;
+
+	return finish(body, status, coords.from, 'miss');
+}
+
+/** Add the per-request bits that can't live in the shared cached body. */
+function finish(body, status, from, cacheState) {
+	if (body.location) body.location.from = from;
+	const cc = status === 200 ? `public, max-age=${CLIENT_MAX_AGE}` : 'no-store';
+	return json(body, status, cc, { 'x-wxr-cache': cacheState });
+}
+
+function readCoords(request) {
+	const q = new URL(request.url).searchParams;
+	const hasLat = q.has('lat');
+	const hasLon = q.has('lon');
+
+	if (!hasLat && !hasLon) {
+		const cf = request.cf ?? {};
+		const lat = Number(cf.latitude);
+		const lon = Number(cf.longitude);
+		if (cf.latitude == null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+			return { error: 'Pass lat and lon; IP location is unavailable for this request.' };
+		}
+		return { lat, lon, from: 'ip' };
+	}
+	if (hasLat !== hasLon) return { error: 'Pass both lat and lon.' };
+
+	const lat = Number(q.get('lat'));
+	const lon = Number(q.get('lon'));
+	if (q.get('lat').trim() === '' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+		return { error: 'lat must be a number from -90 to 90.' };
+	}
+	if (q.get('lon').trim() === '' || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+		return { error: 'lon must be a number from -180 to 180.' };
+	}
+	return { lat, lon, from: 'query' };
+}
+
+const json = (body, status, cacheControl, headers = {}) =>
+	Response.json(body, { status, headers: { 'cache-control': cacheControl, ...headers } });

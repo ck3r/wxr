@@ -6,13 +6,15 @@
  * never reaches this code, except as a fallback through env.ASSETS.
  */
 
+import { handleNow } from './now.js';
+
 const json = (body, init = {}) =>
 	Response.json(body, {
 		...init,
 		headers: { 'cache-control': 'no-store', ...init.headers },
 	});
 
-/** Route table for /api/*. Add endpoints here (next up: /api/v1/now, BACKLOG P0-4). */
+/** Route table for /api/*. Handlers get (request, env, ctx). */
 const routes = {
 	'/api/health': () => json({ status: 'ok', time: new Date().toISOString() }),
 
@@ -30,10 +32,13 @@ const routes = {
 			accuracy: 'city',
 		});
 	},
+
+	// Current conditions, forecast and alerts for a point (NWS, US only).
+	'/api/v1/now': handleNow,
 };
 
 export default {
-	async fetch(request, env) {
+	async fetch(request, env, ctx) {
 		const { pathname } = new URL(request.url);
 
 		if (pathname.startsWith('/api/')) {
@@ -42,7 +47,7 @@ export default {
 			if (request.method !== 'GET' && request.method !== 'HEAD') {
 				return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
 			}
-			return handler(request, env);
+			return handler(request, env, ctx);
 		}
 
 		return env.ASSETS.fetch(request);
