@@ -86,7 +86,14 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
 .others b { font-weight: 400; color: var(--fm); }
 
 /* Loading, missing and secondary text */
-.place .next { font-size: 15px; color: var(--soft); min-height: 1.45em; }
+.place .next { font-size: 15px; color: var(--soft); margin-top: 4px; }
+.place button { margin-left: 8px; color: var(--ink); }
+button:disabled { opacity: .55; cursor: default; }
+#sources { margin-top: 44px; }
+#sources ul { list-style: none; padding: 0; margin-top: 10px; }
+#sources li { display: grid; grid-template-columns: 1fr 1.3fr 1.6fr; gap: 0 20px; padding: 8px 0; border-top: 1px solid var(--line); }
+#sources li span:last-child { color: var(--soft); }
+#sources .late { color: var(--alert); }
 .scopebar p:last-child { text-align: right; }
 #place small { display: block; font-size: 15px; color: var(--soft); }
 .notice { margin: 0 0 24px; padding: 12px 16px; border: 2px solid var(--alert); border-radius: 4px; font-size: 18px; }
@@ -111,12 +118,14 @@ footer a { color: inherit; }
   main { grid-template-columns: minmax(0, 1fr); row-gap: 44px; }
   .band > h2 { font-size: 104px; }
   footer p { margin-left: 0; }
+  #sources li { grid-template-columns: 7.5em 1fr; }
+  #sources li span:last-child { grid-column: 2; }
   #wx > h2 { margin-top: 4px; }
 }
 </style>
 </head>
 <body>
-<header class="place"><h1>wxr.fm</h1><div><p id="place">Finding your weather…</p><p class="next" id="next-now"></p></div></header>
+<header class="place"><h1>wxr.fm</h1><div><p id="place">Finding your weather…</p><p class="next"><span id="next-now"></span> <button id="refresh" type="button">Refresh now</button></p></div></header>
 <p class="notice" id="notice" role="status" hidden></p>
 <main>
   <section class="band" id="wx"><h2>wx<small>weather</small></h2><div>
@@ -149,6 +158,11 @@ footer a { color: inherit; }
     </ul>
   </div></section>
 </main>
+<section id="sources" hidden>
+  <h3>How fresh is this?</h3>
+  <p class="soft" id="pulled"></p>
+  <ul id="source-list"></ul>
+</section>
 <footer>
   <a href="/station">Your station</a>
   <a id="terminal" href="/terminal">Terminal view</a>
@@ -189,21 +203,24 @@ footer a { color: inherit; }
   }
   $('terminal').href = `/terminal${query()}`;
 
+  const withRefresh = (q, on) => (on ? `${q || '?'}${q ? '&' : ''}refresh=1` : q);
+
   // --- Update schedule --------------------------------------------------------------------
   // The server says when its copy of the weather expires, so the page asks again right then.
   let nextNow = Infinity, nextRadar = Infinity;
+  let messageUntil = 0;
   const left = (t) => { const s = Math.max(0, Math.ceil((t - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   function countdown() {
     if (Date.now() >= nextNow) { nextNow = Infinity; load(); }
     if (Date.now() >= nextRadar) { nextRadar = Infinity; loadRadar(); }
-    $('next-now').textContent = nextNow === Infinity ? '' : `Weather updates in ${left(nextNow)}`;
+    if (Date.now() > messageUntil) $('next-now').textContent = nextNow === Infinity ? '' : `Weather updates in ${left(nextNow)}`;
     $('next-radar').textContent = nextRadar === Infinity ? '' : `Updates in ${left(nextRadar)}`;
   }
 
-  async function load() {
+  async function load(refresh) {
     let body = {}, status = 0;
     try {
-      const res = await fetch(`/api/v1/now${query()}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
+      const res = await fetch(`/api/v1/now${withRefresh(query(), refresh)}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
       status = res.status;
       body = await res.json().catch(() => ({}));
     } catch {}
@@ -227,6 +244,42 @@ footer a { color: inherit; }
     draw();
   }
   function notice(text) { $('notice').hidden = !text; $('notice').textContent = text; }
+
+  // The server skips its cache for this, but not more than once a minute per area.
+  $('refresh').onclick = async () => {
+    const stamp = () => d && [d.observation && d.observation.time, d.forecastUpdated, d.alerts.map((a) => a.id).join(), frames.length && frames.at(-1).t].join('|');
+    const before = stamp(), had = d;
+    $('refresh').disabled = true;
+    messageUntil = Infinity; $('next-now').textContent = 'Checking…';
+    await load(true);
+    if (had) await loadRadar();
+    const ok = d && $('notice').hidden;
+    $('next-now').textContent = !ok ? "Couldn't update" : stamp() === before ? 'Nothing newer yet' : 'Updated';
+    messageUntil = Date.now() + 4000;
+    $('refresh').disabled = false;
+  };
+
+  // --- How fresh ----------------------------------------------------------------------------
+  // Each source: when its newest data is from, and when more usually comes. "Late" allows for
+  // delivery: reports take a while to reach NWS's public feed (about 20 minutes is normal).
+  function renderSources() {
+    if (!d) return;
+    const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60e3)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} hr ${m % 60 ? `${m % 60} min ` : ''}ago`; };
+    const rows = [];
+    const add = (name, t, usual, lateAfter) => { const late = Date.now() - t > lateAfter * 60e3; rows.push([name, `${clock(t)}, ${ago(t)}`, !late ? usual : name === 'Alerts' ? 'Not checked recently, there may be newer ones' : `Running late. ${usual}`, late]); };
+    const o = d.observation;
+    if (o) {
+      const t = Date.parse(o.time), n = o.interval;
+      const usual = n == null ? 'Most stations report at least hourly' : n < 45 ? 'Reports several times an hour' : n <= 75 ? `Reports about hourly, ${t + n * 60e3 > Date.now() ? 'next around' : 'next was due around'} ${clock(t + n * 60e3)}` : `Reports about every ${Math.round(n / 60)} hours`;
+      add(`Station ${o.station.id}`, t, usual, (n ?? 60) + 45);
+    }
+    if (d.forecastUpdated) add('Forecast', Date.parse(d.forecastUpdated), 'Revised at least twice a day, no fixed time', 14 * 60);
+    if (!d.errors.some((e) => e.part === 'alerts')) add('Alerts', Date.parse(d.generated), 'Issued at any time, checked with the weather', 20);
+    if (frames.length) add('Radar', frames.at(-1).t, 'New picture every 2 minutes, checked every 5', RADAR_STALE_MS / 60e3);
+    $('sources').hidden = false;
+    $('pulled').textContent = `Last pulled from the National Weather Service at ${clock(d.generated)}`;
+    $('source-list').replaceChildren(...rows.map(([a, b, c, late]) => { const n = el('li'); n.append(el('span', a), el('span', b, late ? 'late' : ''), el('span', c)); return n; }));
+  }
 
   // --- wx -------------------------------------------------------------------------------
   // Missing parts worth a notice. The wx and fm sections explain the smaller gaps themselves.
@@ -257,6 +310,7 @@ footer a { color: inherit; }
     renderDays(d.daily);
     renderMore(measured ? o : null);
     renderRadio(d.radio);
+    renderSources();
     draw();
     setFavicon(sky, h0 ? h0.isDaytime : true);
     setMarquee(temp, sky);
@@ -364,6 +418,7 @@ footer a { color: inherit; }
     else if (!frames.length || body.error === 'no_radar') frames = [];
     describeRadar(body.error === 'no_radar' ? 'No radar covers this place' : "Radar isn't available right now");
     if (body.error !== 'no_radar') nextRadar = Date.now() + (got.length ? RADAR_MS : RETRY_MS);
+    renderSources();
     draw(); tick();
   }
 
@@ -509,6 +564,7 @@ footer a { color: inherit; }
   draw();
   load();
   setInterval(countdown, 1000);
+  setInterval(renderSources, 30e3);
 })();
 </script>
 </body>

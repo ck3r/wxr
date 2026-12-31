@@ -26,6 +26,7 @@ const fixtures = {
 	},
 	forecast: {
 		properties: {
+			updateTime: '2026-11-30T09:12:00+00:00',
 			periods: [
 				{
 					name: 'Today',
@@ -130,6 +131,7 @@ function fakeNws({ fail = {}, outside = false, pointType = () => 'land' } = {}) 
 		if (u.pathname.startsWith('/alerts/active')) return ok(fixtures.alerts);
 		if (u.pathname === '/radio/WXL70') return fail.radio ? err(fail.radio) : ok(fixtures.radio);
 		if (u.pathname === '/zones/county/NCC119') return ok(fixtures.county);
+		if (u.pathname === '/stations/KCLT/observations') return fail.history ? err(500) : ok({ features: ['14:52', '13:52', '11:52', '10:52', '10:20', '09:52'].map((t) => ({ properties: { timestamp: `2026-11-30T${t}:00+00:00` } })) });
 		const st = u.pathname.match(/^\/stations\/(\w+)\/observations\/latest$/)?.[1];
 		if (st) return ok(fixtures.obs[st]);
 		return err(404);
@@ -209,6 +211,33 @@ describe('/api/v1/now', () => {
 		expect(first).toMatchObject({ nextUpdate: '2026-11-30T15:10:00.000Z', nextUpdateIn: 600 });
 		const later = await (await get('?lat=35.2271&lon=-80.8431', { ...deps, now: new Date(NOW.getTime() + 240e3) })).json();
 		expect(later).toMatchObject({ nextUpdate: '2026-11-30T15:10:00.000Z', nextUpdateIn: 360 });
+	});
+
+	it('estimates how often the station reports, and when the forecast changed', async () => {
+		const body = await (await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws().fetch, cache: memoryCache() })).json();
+		expect(body.observation.interval).toBe(60); // despite one missed hour and one extra report
+		expect(body.forecastUpdated).toBe('2026-11-30T09:12:00+00:00');
+		const without = await (await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { history: true } }).fetch, cache: memoryCache() })).json();
+		expect(without.observation).toMatchObject({ interval: null, temperature: { value: 11.1 } });
+		expect(without.errors).toEqual([]);
+	});
+
+	it('refreshes on request, at most once a minute per cell', async () => {
+		const nws = fakeNws();
+		const cache = memoryCache();
+		const at = (s, extra = '&refresh=1', fetch = nws.fetch) => get(`?lat=35.2271&lon=-80.8431${extra}`, { fetch, cache, now: new Date(NOW.getTime() + s * 1000) });
+		await at(0, '');
+		const calls = nws.calls.length;
+		expect((await at(59)).headers.get('x-wxr-cache')).toBe('hit');
+		expect(nws.calls.length).toBe(calls);
+		const fresh = await at(60);
+		expect(fresh.headers.get('x-wxr-cache')).toBe('miss');
+		expect((await fresh.json()).nextUpdateIn).toBe(600);
+		expect((await at(61, '')).headers.get('x-wxr-cache')).toBe('hit');
+		// If NWS is down, a refresh keeps the copy we have.
+		const down = await at(180, '&refresh=1', fakeNws({ fail: { points: true } }).fetch);
+		expect(down.status).toBe(200);
+		expect((await down.json()).observation.station.id).toBe('KCLT');
 	});
 
 	it('keeps going when one part fails and caches that briefly', async () => {

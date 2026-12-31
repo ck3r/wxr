@@ -9,9 +9,11 @@ import { geohashEncode, geohashCenter, geohashSpread } from './model.js';
 import { redactCoords } from './privacy.js';
 import * as nws from './providers/nws.js';
 
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
 const CLIENT_MAX_AGE = 300;
+/** ?refresh=1 skips a cached copy at least this old, so one cell can't be made to call NWS nonstop. */
+const REFRESH_MIN_AGE_MS = 60_000;
 
 /**
  * @param {Request} request
@@ -30,7 +32,9 @@ export async function handleNow(request, env, ctx, deps = {}) {
 
 	const now = () => deps.now ?? new Date();
 	const hit = await cache.match(key);
-	if (hit) return finish(await hit.json(), hit.status, coords.from, 'hit', now());
+	const cached = hit && (await hit.json());
+	const refresh = new URL(request.url).searchParams.get('refresh') === '1' && now() - Date.parse(cached?.generated) >= REFRESH_MIN_AGE_MS;
+	if (hit && !refresh) return finish(cached, hit.status, coords.from, 'hit', now());
 
 	let body;
 	let status = 200;
@@ -45,6 +49,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 		body = {
 			location: { ...center, geohash, name: r.place.name, timezone: r.place.timezone },
 			observation: r.observation,
+			forecastUpdated: r.forecastUpdated,
 			hourly: r.hourly,
 			daily: r.daily,
 			alerts: r.alerts,
@@ -63,6 +68,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			body = { error: 'outside_coverage', message: err.message, location: { ...center, geohash } };
 		} else {
 			console.error('now: upstream failure', redactCoords(err?.stack ?? err));
+			if (cached) return finish(cached, hit.status, coords.from, 'hit', now()); // a refresh failed; this is still good
 			return json({ error: 'upstream_error', message: 'The National Weather Service is not responding. Try again in a few minutes.' }, 502, 'no-store');
 		}
 	}

@@ -31,6 +31,7 @@
  * @typedef {object} Observation   current conditions from a real station
  * @property {string} time
  * @property {{ id: string, name: string | null, lat: number | null, lon: number | null, distance: Field } | null} station
+ * @property {number | null} interval  minutes between the station's recent reports (median)
  * @property {string | null} summary
  * @property {Field} temperature
  * @property {Field} dewpoint
@@ -85,6 +86,7 @@
  * @typedef {object} Now           the /api/v1/now response
  * @property {Location} location
  * @property {Observation | null} observation
+ * @property {string | null} forecastUpdated  when forecasters last changed the forecast
  * @property {ForecastPeriod[]} hourly
  * @property {ForecastPeriod[]} daily
  * @property {Alert[]} alerts

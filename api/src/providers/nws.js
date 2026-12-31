@@ -99,9 +99,15 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 		});
 	const callSign = point.nwr?.transmitter;
 
+	let forecastUpdated = null;
+	const periods = (limit) => (d) => {
+		forecastUpdated = d.properties.updateTime ?? forecastUpdated;
+		return d.properties.periods.slice(0, limit).map(period);
+	};
+
 	const [daily, hourly, observation, alerts, transmitter, zone] = await Promise.all([
-		part('daily', get(`${point.forecast}?units=si`).then((d) => d.properties.periods.slice(0, DAILY_LIMIT).map(period))),
-		part('hourly', get(`${point.forecastHourly}?units=si`).then((d) => d.properties.periods.slice(0, HOURLY_LIMIT).map(period))),
+		part('daily', get(`${point.forecast}?units=si`).then(periods(DAILY_LIMIT))),
+		part('hourly', get(`${point.forecastHourly}?units=si`).then(periods(HOURLY_LIMIT))),
 		part('observation', latestObservation(get, point.observationStations, lat, lon, now)),
 		part('alerts', get(`${BASE}/alerts/active?point=${lat},${lon}`).then((d) => d.features.map(alert))),
 		callSign ? optional(`${BASE}/radio/${encodeURIComponent(callSign)}`) : null,
@@ -115,6 +121,7 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 			timezone: point.timeZone ?? null,
 		},
 		observation,
+		forecastUpdated,
 		hourly: hourly ?? [],
 		daily: daily ?? [],
 		alerts: alerts ?? [],
@@ -140,11 +147,26 @@ async function latestObservation(get, stationsUrl, lat, lon, now) {
 		}
 		const normalized = observation(obs.properties, st, lat, lon);
 		const fresh = now - Date.parse(normalized.time) < STALE_OBS_MS;
-		if (normalized.temperature.value != null && fresh) return normalized;
+		if (normalized.temperature.value != null && fresh) return { ...normalized, interval: await reportInterval(get, normalized.station.id) };
 		fallback ??= normalized;
 	}
 	if (!fallback) throw new Error('no observation from the nearest stations');
 	return fallback;
+}
+
+/**
+ * How often a station reports, in minutes: the median gap between its last few reports.
+ * The median ignores a missed report. Null when we can't tell; that's not worth an error.
+ */
+async function reportInterval(get, id) {
+	try {
+		const { features } = await get(`${BASE}/stations/${id}/observations?limit=6`);
+		const times = features.map((f) => Date.parse(f.properties.timestamp)).sort((a, b) => b - a);
+		const gaps = times.slice(1).map((t, i) => (times[i] - t) / 60_000).sort((a, b) => a - b);
+		return gaps.length >= 3 ? Math.round(gaps[Math.floor((gaps.length - 1) / 2)]) : null;
+	} catch {
+		return null;
+	}
 }
 
 function observation(p, station, lat, lon) {
@@ -159,6 +181,7 @@ function observation(p, station, lat, lon) {
 			lon: sLon ?? null,
 			distance: field(sLat == null ? null : haversine(lat, lon, sLat, sLon), UNITS.distance, SOURCE, 'high'),
 		},
+		interval: null,
 		summary: p.textDescription || null,
 		temperature: qv(p.temperature, UNITS.temperature),
 		dewpoint: qv(p.dewpoint, UNITS.temperature),
