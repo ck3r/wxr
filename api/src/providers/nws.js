@@ -14,6 +14,7 @@
  * Docs: https://www.weather.gov/documentation/services-web-api
  */
 import { UNITS, field, compassToDegrees, haversine } from '../model.js';
+import transmitters from '../data/transmitters.json';
 
 export const SOURCE = 'nws';
 const BASE = 'https://api.weather.gov';
@@ -90,12 +91,21 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 			return null;
 		});
 
-	const [daily, hourly, observation, alerts, radio] = await Promise.all([
+	// A 404 here is a gap in NWS's list, not an outage; retrying every minute won't help.
+	const optional = (url) =>
+		get(url).catch((err) => {
+			if (err.status !== 404) errors.push({ part: 'radio', message: err.message });
+			return null;
+		});
+	const callSign = point.nwr?.transmitter;
+
+	const [daily, hourly, observation, alerts, transmitter, zone] = await Promise.all([
 		part('daily', get(`${point.forecast}?units=si`).then((d) => d.properties.periods.slice(0, DAILY_LIMIT).map(period))),
 		part('hourly', get(`${point.forecastHourly}?units=si`).then((d) => d.properties.periods.slice(0, HOURLY_LIMIT).map(period))),
 		part('observation', latestObservation(get, point.observationStations, lat, lon, now)),
 		part('alerts', get(`${BASE}/alerts/active?point=${lat},${lon}`).then((d) => d.features.map(alert))),
-		part('radio', weatherRadio(get, point, (err) => errors.push({ part: 'radio', message: err.message }))),
+		callSign ? optional(`${BASE}/radio/${encodeURIComponent(callSign)}`) : null,
+		point.county ? optional(point.county) : null,
 	]);
 
 	const rel = point.relativeLocation?.properties;
@@ -108,7 +118,8 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 		hourly: hourly ?? [],
 		daily: daily ?? [],
 		alerts: alerts ?? [],
-		radio,
+		radio: callSign ? weatherRadio(point.nwr, transmitter, zone) : null,
+		county: zone?.properties?.name ? { name: zone.properties.name, outline: outline(zone.geometry) } : null,
 		sources: [SOURCE],
 		errors,
 	};
@@ -144,6 +155,8 @@ function observation(p, station, lat, lon) {
 		station: {
 			id: station.properties.stationIdentifier,
 			name: station.properties.name ?? null,
+			lat: sLat ?? null,
+			lon: sLon ?? null,
 			distance: field(sLat == null ? null : haversine(lat, lon, sLat, sLon), UNITS.distance, SOURCE, 'high'),
 		},
 		summary: p.textDescription || null,
@@ -222,27 +235,32 @@ function alert(f) {
  * /points, so they survive a failed lookup of the frequency or county name.
  * NWS's API doesn't say whether a transmitter is on the air.
  */
-async function weatherRadio(get, point, onError) {
-	const callSign = point.nwr?.transmitter;
-	if (!callSign) return null;
-	const optional = (url) =>
-		get(url).catch((err) => {
-			// A 404 is a gap in NWS's list, not an outage; retrying every minute won't help.
-			if (err.status !== 404) onError(err);
-			return null;
-		});
-	const [tx, county] = await Promise.all([
-		optional(`${BASE}/radio/${encodeURIComponent(callSign)}`),
-		point.county ? optional(point.county) : null,
-	]);
+function weatherRadio(nwr, tx, zone) {
 	const mhz = Number(tx?.transmitterFrequency);
+	const [lat, lon, watts] = transmitters[nwr.transmitter] ?? [null, null, null];
 	return {
-		callSign,
+		callSign: nwr.transmitter,
 		frequency: field(mhz >= 162.4 && mhz <= 162.55 ? Math.round(mhz * 1e6) : null, UNITS.frequency, SOURCE, 'high'),
 		site: tx?.siteCity ? [tx.siteCity, tx.siteState].filter(Boolean).join(', ') : null,
-		sameCode: point.nwr.sameCode ?? null,
-		county: county?.properties?.name ?? null,
+		lat,
+		lon,
+		watts,
+		sameCode: nwr.sameCode ?? null,
+		county: zone?.properties?.name ?? null,
 	};
+}
+
+/** A county's border, thinned to about 1 km between points (more for very large counties). */
+export function outline(geometry) {
+	const polygons = geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+	const total = polygons.reduce((n, p) => n + p[0].length, 0);
+	const step = total > 4000 ? 0.04 : 0.01; // degrees
+	return polygons
+		.map(([ring]) => {
+			let last;
+			return ring.filter((p) => !last || Math.hypot(p[0] - last[0], p[1] - last[1]) > step ? ((last = p), true) : false).map(([lon, lat]) => [+lat.toFixed(3), +lon.toFixed(3)]);
+		})
+		.filter((ring) => ring.length > 4);
 }
 
 // --- NWS quantitative values ----------------------------------------------------------

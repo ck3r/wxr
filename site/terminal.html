@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>wxr.fm terminal</title>
+<link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🌦️</text></svg>">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body { background: #080c0e; }
+
+.terminal {
+  background: #080c0e;
+  color: #c8d8d0;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  min-height: 100vh;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid #1a2a22;
+  background: #060a0c;
+}
+
+.wordmark {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #4dffa0;
+}
+
+.wordmark span { color: #2a5c3a; }
+
+.status-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4dffa0;
+  display: inline-block;
+  margin-right: 5px;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.status-item {
+  font-size: 10px;
+  color: #4a6a58;
+  letter-spacing: 0.06em;
+}
+
+.status-item.active { color: #4dffa0; }
+
+.grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 180px;
+  gap: 1px;
+  background: #0f1a14;
+  min-height: calc(100vh - 37px);
+}
+
+.panel {
+  background: #080c0e;
+  padding: 12px 14px;
+}
+
+.panel-label {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #2a5c3a;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.loc-panel {
+  grid-column: 1;
+  grid-row: 1;
+  border-right: 1px solid #0f1a14;
+}
+
+.loc-name {
+  font-size: 18px;
+  font-weight: 500;
+  color: #e8f5ee;
+  font-family: system-ui, sans-serif;
+  line-height: 1.2;
+}
+
+.loc-coords {
+  font-size: 10px;
+  color: #2a5c3a;
+  margin-top: 4px;
+  letter-spacing: 0.04em;
+}
+
+.loc-meta {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #4a6a58;
+}
+
+.meta-row span:last-child { color: #8ab89a; }
+
+.big-temp-panel {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  padding: 12px 16px;
+  position: relative;
+  overflow: hidden;
+}
+
+.big-temp {
+  font-size: 72px;
+  font-weight: 300;
+  color: #4dffa0;
+  line-height: 1;
+  letter-spacing: -2px;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+.temp-unit {
+  font-size: 24px;
+  color: #2a5c3a;
+  margin-bottom: 12px;
+  margin-left: 2px;
+}
+
+.temp-meta {
+  margin-left: 20px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.temp-hi-lo {
+  font-size: 11px;
+  color: #4a6a58;
+}
+
+.temp-hi-lo span { color: #8ab89a; }
+
+.sky-desc {
+  font-size: 11px;
+  color: #6a9a7a;
+  font-family: system-ui, sans-serif;
+  max-width: 140px;
+}
+
+.scanline {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  pointer-events: none;
+}
+
+.alerts-panel {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  border-left: 1px solid #0f1a14;
+}
+
+.alert-item {
+  padding: 8px 0;
+  border-bottom: 1px solid #0f1a14;
+}
+
+.alert-type {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  margin-bottom: 3px;
+}
+
+.alert-type.warn { color: #e8a020; }
+.alert-type.info { color: #4a9adf; }
+.alert-type.clear { color: #4dffa0; }
+
+.alert-text {
+  font-size: 10px;
+  color: #4a6a58;
+  line-height: 1.4;
+}
+
+.alert-time {
+  font-size: 9px;
+  color: #2a5c3a;
+  margin-top: 2px;
+}
+
+.signals-panel {
+  grid-column: 1;
+  grid-row: 2;
+  border-right: 1px solid #0f1a14;
+  border-top: 1px solid #0f1a14;
+}
+
+.signal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sig-card {
+  background: #0a1210;
+  border: 1px solid #0f1a14;
+  padding: 8px;
+  border-radius: 2px;
+}
+
+.sig-label {
+  font-size: 9px;
+  color: #2a5c3a;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.sig-val {
+  font-size: 16px;
+  font-weight: 400;
+  color: #c8d8d0;
+}
+
+.sig-unit {
+  font-size: 9px;
+  color: #4a6a58;
+  margin-left: 2px;
+}
+
+.sig-bar {
+  height: 2px;
+  background: #0f1a14;
+  margin-top: 6px;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.sig-bar-fill {
+  height: 100%;
+  background: #1a4a2e;
+  border-radius: 1px;
+}
+
+.sig-bar-fill.active { background: #4dffa0; }
+.sig-bar-fill.warn { background: #e8a020; }
+.sig-bar-fill.hi { background: #4a9adf; }
+
+.forecast-panel {
+  grid-column: 2;
+  grid-row: 2;
+  border-top: 1px solid #0f1a14;
+}
+
+.forecast-strip {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.forecast-strip::-webkit-scrollbar { display: none; }
+
+.fc-slot {
+  flex: 0 0 72px;
+  padding: 8px 6px;
+  border-right: 1px solid #0f1a14;
+  text-align: center;
+}
+
+.fc-slot.now {
+  background: #0a1a10;
+  border-right: 1px solid #1a3a22;
+}
+
+.fc-time {
+  font-size: 9px;
+  color: #2a5c3a;
+  margin-bottom: 4px;
+}
+
+.fc-time.now-label { color: #4dffa0; }
+
+.fc-temp {
+  font-size: 14px;
+  color: #c8d8d0;
+  margin-bottom: 3px;
+}
+
+.fc-temp.cold { color: #4a9adf; }
+.fc-temp.warm { color: #e8a020; }
+
+.fc-sky {
+  font-size: 8px;
+  color: #2a5c3a;
+  line-height: 1.3;
+}
+
+.fc-hum {
+  font-size: 8px;
+  color: #1a4a2e;
+  margin-top: 3px;
+}
+
+.map-panel {
+  grid-column: 1 / 3;
+  grid-row: 3;
+  border-top: 1px solid #0f1a14;
+  border-right: 1px solid #0f1a14;
+  min-height: 120px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-placeholder {
+  width: 100%;
+  height: 120px;
+  position: relative;
+}
+
+.map-grid-lines {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#0f1a14 1px, transparent 1px),
+    linear-gradient(90deg, #0f1a14 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.map-label {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #2a5c3a;
+  text-transform: uppercase;
+}
+
+.map-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.map-crosshair::before,
+.map-crosshair::after {
+  content: '';
+  position: absolute;
+  background: #4dffa0;
+}
+
+.map-crosshair::before {
+  width: 1px;
+  height: 14px;
+  top: -7px;
+  left: 0;
+}
+
+.map-crosshair::after {
+  width: 14px;
+  height: 1px;
+  left: -7px;
+  top: 0;
+}
+
+.map-ring {
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(77,255,160,0.12);
+  border-radius: 50%;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation: expand 3s ease-out infinite;
+}
+
+.map-ring:nth-child(2) { animation-delay: 1s; }
+.map-ring:nth-child(3) { animation-delay: 2s; }
+
+@keyframes expand {
+  0% { width: 4px; height: 4px; opacity: 0.6; }
+  100% { width: 60px; height: 60px; opacity: 0; }
+}
+
+.map-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #4dffa0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.lightning-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #e8a020;
+  position: absolute;
+}
+
+.plane-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #4a9adf;
+  position: absolute;
+}
+
+.layer-panel {
+  grid-column: 3;
+  grid-row: 3;
+  border-top: 1px solid #0f1a14;
+  border-left: 1px solid #0f1a14;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid #0a1210;
+}
+
+.layer-name {
+  font-size: 10px;
+  color: #4a6a58;
+}
+
+.layer-toggle {
+  width: 24px;
+  height: 12px;
+  border-radius: 6px;
+  background: #0f1a14;
+  position: relative;
+  cursor: pointer;
+  border: 1px solid #1a2a22;
+  transition: background 0.2s;
+}
+
+.layer-toggle.on { background: #1a4a2e; border-color: #4dffa0; }
+
+.layer-toggle::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2a5c3a;
+  top: 1px;
+  left: 1px;
+  transition: left 0.2s, background 0.2s;
+}
+
+.layer-toggle.on::after {
+  left: 13px;
+  background: #4dffa0;
+}
+
+.footer-bar {
+  grid-column: 1 / 4;
+  background: #060a0c;
+  border-top: 1px solid #0f1a14;
+  padding: 6px 14px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.footer-item {
+  font-size: 9px;
+  color: #2a5c3a;
+  letter-spacing: 0.08em;
+}
+
+.footer-item span { color: #4dffa0; }
+.footer-item a { color: #4a6a58; }
+
+.ticker {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.ticker-inner {
+  display: flex;
+  gap: 32px;
+  animation: ticker 18s linear infinite;
+  white-space: nowrap;
+}
+
+@keyframes ticker {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-msg {
+  font-size: 9px;
+  color: #1a4a2e;
+  letter-spacing: 0.08em;
+}
+
+.ticker-msg.active { color: #4a9adf; }
+
+/* NOAA Weather Radio: the seven channels, with the local one lit. */
+.nwr-freq { font-size: 16px; color: #c8d8d0; }
+.nwr-dial { display: flex; gap: 3px; margin: 5px 0 6px; }
+.nwr-dial i { flex: 1; height: 6px; background: #14241b; }
+.nwr-dial i.on { background: #4dffa0; }
+.nwr-same { color: #8ab89a; }
+
+/* Panel status tags: every panel says whether its data is real (P0-5). */
+.tag {
+  display: inline-block;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  margin-left: 6px;
+  padding: 0 3px;
+  border: 1px solid #1a2a22;
+  color: #4a6a58;
+  vertical-align: 1px;
+}
+.tag.live { color: #4dffa0; border-color: #1a4a2e; }
+.tag.stale, .tag.sample { color: #e8a020; border-color: #4a3a10; }
+.tag.off { color: #df4a4a; border-color: #4a1a1a; }
+
+.status-item.warn { color: #e8a020; }
+.status-item.off { color: #df4a4a; }
+.status-dot.idle { background: #4a6a58; animation: none; }
+.status-dot.warn { background: #e8a020; }
+.status-dot.off { background: #df4a4a; animation: none; }
+
+.alert-type.danger { color: #df4a4a; }
+.alert-type.soon { color: #4a6a58; }
+
+.soon .map-crosshair::before, .soon .map-crosshair::after, .soon .map-dot { background: #2a5c3a; }
+.layer-panel.soon .layer-toggle { opacity: 0.35; cursor: not-allowed; }
+
+.loc-note {
+  margin-top: 8px;
+  font-size: 10px;
+  color: #6a9a7a;
+  font-family: system-ui, sans-serif;
+}
+
+@media (max-width: 720px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .loc-panel, .big-temp-panel, .alerts-panel, .signals-panel, .forecast-panel, .map-panel, .layer-panel, .footer-bar {
+    grid-column: 1; grid-row: auto;
+  }
+  .status-row { gap: 10px; }
+}
+</style>
+</head>
+<body>
+<div class="terminal">
+  <div class="topbar">
+    <a class="wordmark" href="/" style="text-decoration:none">wxr<span>.</span>fm</a>
+    <div class="status-row">
+      <div class="status-item" id="status"><span class="status-dot idle" id="status-dot"></span><span id="status-text">LOADING</span></div>
+      <div class="status-item" id="src-nws">NWS</div>
+      <div class="status-item" title="coming soon">BLITZ</div>
+      <div class="status-item" title="coming soon">ADSB</div>
+      <div class="status-item" title="coming soon">MESH</div>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <div class="panel loc-panel">
+      <div class="panel-label">location<span class="tag" id="tag-loc">…</span></div>
+      <div class="loc-name" id="loc-name">Locating…</div>
+      <div class="loc-coords" id="loc-coords">&nbsp;</div>
+      <div class="loc-meta">
+        <div class="meta-row"><span>station</span><span id="meta-station">—</span></div>
+        <div class="meta-row"><span>geohash</span><span id="meta-geohash">—</span></div>
+        <div class="meta-row"><span>observed</span><span id="meta-observed">—</span></div>
+        <div class="meta-row"><span>src</span><span id="meta-src">—</span></div>
+      </div>
+      <div class="loc-note" id="loc-note" hidden></div>
+    </div>
+
+    <div class="panel big-temp-panel">
+      <div class="scanline"></div>
+      <div class="big-temp" id="temp">--</div>
+      <div class="temp-unit">°F</div>
+      <div class="temp-meta">
+        <div class="temp-hi-lo">H <span id="temp-hi">--</span> · L <span id="temp-lo">--</span></div>
+        <div class="sky-desc" id="sky">&nbsp;</div>
+        <div class="sky-desc" id="feels" style="margin-top:4px; font-size:10px; color: #2a5c3a;">&nbsp;</div>
+      </div>
+    </div>
+
+    <div class="panel alerts-panel">
+      <div class="panel-label">signals</div>
+      <div id="alerts"></div>
+      <div class="alert-item">
+        <div class="alert-type info">◉ WEATHER RADIO</div>
+        <div id="radio"><div class="alert-text">—</div></div>
+      </div>
+      <div class="alert-item">
+        <div class="alert-type info" id="moon-type">◌ MOON</div>
+        <div class="alert-text" id="moon-text">—</div>
+        <div class="alert-time">celestial calc · approx</div>
+      </div>
+      <div class="alert-item">
+        <div class="alert-type soon">↗ ADSB<span class="tag">SOON</span></div>
+        <div class="alert-text">Aircraft overhead</div>
+        <div class="alert-time">not connected yet</div>
+      </div>
+      <div class="alert-item">
+        <div class="alert-type soon">◉ LIGHTNING<span class="tag">SOON</span></div>
+        <div class="alert-text">Strikes nearby</div>
+        <div class="alert-time">not connected yet</div>
+      </div>
+      <div class="alert-item" style="border:none">
+        <div class="alert-type soon">— MESH<span class="tag">SOON</span></div>
+        <div class="alert-text">Meshtastic / APRS nodes</div>
+        <div class="alert-time">not connected yet</div>
+      </div>
+    </div>
+
+    <div class="panel signals-panel">
+      <div class="panel-label">environment<span class="tag" id="tag-env">…</span></div>
+      <div class="signal-grid">
+        <div class="sig-card">
+          <div class="sig-label">wind</div>
+          <div class="sig-val"><span id="env-wind">--</span><span class="sig-unit" id="env-wind-unit">mph</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-wind" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">gust</div>
+          <div class="sig-val"><span id="env-gust">--</span><span class="sig-unit">mph</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill warn" id="bar-gust" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">pressure</div>
+          <div class="sig-val"><span id="env-pressure">--</span><span class="sig-unit">hPa</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill hi" id="bar-pressure" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">humidity</div>
+          <div class="sig-val"><span id="env-humidity">--</span><span class="sig-unit">%</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-humidity" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">visibility</div>
+          <div class="sig-val"><span id="env-visibility">--</span><span class="sig-unit">mi</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill active" id="bar-visibility" style="width:0%"></div></div>
+        </div>
+        <div class="sig-card">
+          <div class="sig-label">dew point</div>
+          <div class="sig-val"><span id="env-dewpoint">--</span><span class="sig-unit">°F</span></div>
+          <div class="sig-bar"><div class="sig-bar-fill hi" id="bar-dewpoint" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel forecast-panel">
+      <div class="panel-label">forecast · 3hr intervals<span class="tag" id="tag-fc">…</span></div>
+      <div class="forecast-strip" id="forecast"></div>
+    </div>
+
+    <div class="panel map-panel soon">
+      <div class="map-placeholder">
+        <div class="map-grid-lines"></div>
+        <div class="map-label">radar · local area<span class="tag">SOON</span></div>
+        <div class="map-crosshair"></div>
+        <div class="map-dot"></div>
+      </div>
+    </div>
+
+    <div class="panel layer-panel soon">
+      <div class="panel-label">layers<span class="tag">SOON</span></div>
+      <div class="layer-row"><div class="layer-name">radar</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">lightning</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">aircraft</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">alerts</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">webcams</div><div class="layer-toggle"></div></div>
+      <div class="layer-row"><div class="layer-name">mesh nodes</div><div class="layer-toggle"></div></div>
+      <div class="layer-row" style="border:none"><div class="layer-name">scanner</div><div class="layer-toggle"></div></div>
+    </div>
+
+    <div class="footer-bar">
+      <div class="footer-item">SRC <span id="foot-src">0</span></div>
+      <div class="footer-item">LAT <span id="foot-lat">--</span></div>
+      <div class="ticker">
+        <div class="ticker-inner" id="ticker"></div>
+      </div>
+      <div class="footer-item"><a href="/station">STATION</a></div>
+      <div class="footer-item"><a href="/privacy">PRIVACY</a></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/*
+ * wxr.fm terminal view (the first home page): one call to /api/v1/now (see api/src/model.js for the shape).
+ * Values arrive in SI units; everything is converted for display here.
+ * Location: ?lat=&lon= or a /lat,lon path; otherwise the API uses IP location.
+ */
+(() => {
+  const REFRESH_MS = 10 * 60 * 1000;
+  const STALE_MS = 2 * 60 * 60 * 1000;
+  const $ = (id) => document.getElementById(id);
+
+  // --- Units (display only; P2-4 will make these switchable) ---------------------
+  const v = (f) => (f && f.value != null ? f.value : null);
+  const fmt = (n, digits = 0) => (n == null ? '--' : n.toFixed(digits));
+  const toF = (c) => (c == null ? null : c * 9 / 5 + 32);
+  const toMph = (ms) => (ms == null ? null : ms * 2.236936);
+  const toHpa = (pa) => (pa == null ? null : pa / 100);
+  const toMi = (m) => (m == null ? null : m / 1609.344);
+  const pct = (n, lo, hi) => (n == null ? 0 : Math.max(0, Math.min(100, ((n - lo) / (hi - lo)) * 100)));
+  const COMPASS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  const compass = (deg) => (deg == null ? '' : COMPASS[Math.round(deg / 22.5) % 16]);
+
+  // --- Request ------------------------------------------------------------------
+  function query() {
+    const q = new URLSearchParams(location.search);
+    if (q.has('lat') && q.has('lon')) return `?lat=${encodeURIComponent(q.get('lat'))}&lon=${encodeURIComponent(q.get('lon'))}`;
+    const m = decodeURIComponent(location.pathname).match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
+    return m ? `?lat=${m[1]}&lon=${m[2]}` : '';
+  }
+
+  let data = null;
+  let tz;
+
+  async function load() {
+    const t0 = performance.now();
+    try {
+      const res = await fetch(`/api/v1/now${query()}`, { headers: { accept: 'application/json' } });
+      const body = await res.json().catch(() => ({}));
+      $('foot-lat').textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      if (!res.ok) return showError(body, res.status);
+      data = body;
+      render();
+    } catch (err) {
+      showError({ message: 'Could not reach wxr.fm. Check your connection.' }, 0);
+    }
+  }
+
+  // --- Render ---------------------------------------------------------------------
+  function render() {
+    const d = data;
+    const o = d.observation;
+    tz = d.location.timezone || undefined;
+    const obsAge = o ? Date.now() - Date.parse(o.time) : Infinity;
+    const fresh = obsAge < STALE_MS;
+    const partial = d.errors && d.errors.length > 0;
+
+    setStatus(partial || !fresh ? 'warn' : 'live', partial ? 'PARTIAL' : fresh ? 'LIVE' : 'STALE');
+    $('src-nws').className = 'status-item active';
+    $('foot-src').textContent = d.sources.length;
+
+    // Location
+    const [city, state] = (d.location.name || 'Unknown place').split(', ');
+    $('loc-name').replaceChildren(city, ...(state ? [document.createElement('br'), state] : []));
+    $('loc-coords').textContent = `≈ ${coord(d.location.lat, 'N', 'S')} · ${coord(d.location.lon, 'E', 'W')}`;
+    $('meta-geohash').textContent = d.location.geohash;
+    $('meta-src').textContent = `NWS${d.location.from === 'ip' ? ' · IP loc' : ''}`;
+    $('meta-station').textContent = o && o.station ? `${o.station.id} · ${fmt(toMi(v(o.station.distance)))} mi` : '—';
+    $('meta-observed').textContent = o ? time(o.time) : '—';
+    setTag('tag-loc', 'live');
+    note(partial ? `Some data is missing right now: ${d.errors.map((e) => e.part).join(', ')}.` : '');
+
+    // Temperature: the station reading, or the current forecast hour if there isn't one.
+    const h0 = d.hourly[0];
+    const temp = v(o && o.temperature) ?? v(h0 && h0.temperature);
+    $('temp').textContent = fmt(toF(temp));
+    const day = d.daily.find((p) => p.isDaytime);
+    const night = d.daily.find((p) => !p.isDaytime);
+    $('temp-hi').textContent = day ? `${fmt(toF(v(day.temperature)))}°` : '--';
+    $('temp-lo').textContent = night ? `${fmt(toF(v(night.temperature)))}°` : '--';
+    const sky = (o && o.summary) || (h0 && h0.summary) || '';
+    $('sky').textContent = sky || ' ';
+    const feels = v(o && o.feelsLike);
+    $('feels').textContent = feels != null ? `feels like ${fmt(toF(feels))}°`
+      : v(o && o.temperature) == null && h0 ? 'forecast · no station reading' : ' ';
+
+    // Environment
+    const wind = toMph(v(o && o.windSpeed));
+    const gust = toMph(v(o && o.windGust));
+    const hpa = toHpa(v(o && o.pressure));
+    const hum = v(o && o.humidity);
+    const vis = toMi(v(o && o.visibility));
+    const dew = toF(v(o && o.dewpoint));
+    $('env-wind').textContent = fmt(wind);
+    $('env-wind-unit').textContent = `mph ${compass(v(o && o.windDirection))}`.trim();
+    $('env-gust').textContent = fmt(gust);
+    $('env-pressure').textContent = fmt(hpa);
+    $('env-humidity').textContent = fmt(hum);
+    $('env-visibility').textContent = fmt(vis);
+    $('env-dewpoint').textContent = fmt(dew);
+    bar('bar-wind', pct(wind, 0, 40));
+    bar('bar-gust', pct(gust, 0, 60));
+    bar('bar-pressure', pct(hpa, 980, 1040));
+    bar('bar-humidity', pct(hum, 0, 100));
+    bar('bar-visibility', pct(vis, 0, 10));
+    bar('bar-dewpoint', pct(dew, 0, 75));
+    setTag('tag-env', o ? (fresh ? 'live' : 'stale') : 'off');
+
+    renderForecast(d.hourly);
+    renderAlerts(d.alerts);
+    renderRadio(d.radio);
+    renderMoon();
+    renderTicker(d, hpa);
+    setFavicon(d.alerts, sky, h0 ? h0.isDaytime : true);
+    setMarquee(d, temp, sky);
+  }
+
+  function renderForecast(hourly) {
+    const slots = hourly.filter((_, i) => i % 3 === 0).slice(0, 16);
+    $('forecast').replaceChildren(...slots.map((p, i) => {
+      const t = toF(v(p.temperature));
+      const slot = el('div', `fc-slot${i === 0 ? ' now' : ''}`);
+      slot.append(
+        el('div', `fc-time${i === 0 ? ' now-label' : ''}`, i === 0 ? 'NOW' : time(p.start)),
+        el('div', `fc-temp${t != null && t < 45 ? ' cold' : t != null && t > 80 ? ' warm' : ''}`, `${fmt(t)}°`),
+        el('div', 'fc-sky', p.summary || ''),
+        el('div', 'fc-hum', `${fmt(v(p.precipChance))}% precip`),
+      );
+      return slot;
+    }));
+    setTag('tag-fc', slots.length ? 'live' : 'off');
+  }
+
+  function renderAlerts(alerts) {
+    if (!alerts.length) {
+      const item = el('div', 'alert-item');
+      item.append(el('div', 'alert-type clear', '◉ NWS ALERTS'), el('div', 'alert-text', 'No active alerts here'), el('div', 'alert-time', 'NWS · live'));
+      return $('alerts').replaceChildren(item);
+    }
+    $('alerts').replaceChildren(...alerts.map((a) => {
+      const severe = a.severity === 'Extreme' || a.severity === 'Severe';
+      const item = el('div', 'alert-item');
+      item.title = a.description || '';
+      item.append(
+        el('div', `alert-type ${severe ? 'danger' : 'warn'}`, `▲ ${a.event.toUpperCase()}`),
+        el('div', 'alert-text', a.headline || a.area || ''),
+        el('div', 'alert-time', `NWS · ${a.expires ? `until ${dayTime(a.expires)}` : 'in effect'}`),
+      );
+      return item;
+    }));
+  }
+
+  // NOAA Weather Radio. The county is shown with the SAME code because the location is
+  // approximate, and a receiver set to the wrong county misses warnings.
+  const NWR_MHZ = ['162.400', '162.425', '162.450', '162.475', '162.500', '162.525', '162.550'];
+  function renderRadio(r) {
+    if (!r) return $('radio').replaceChildren(el('div', 'alert-text', 'No transmitter listed here'));
+    const hz = v(r.frequency);
+    const mhz = hz == null ? null : (hz / 1e6).toFixed(3);
+    const out = [];
+    if (mhz) {
+      const freq = el('div', 'nwr-freq', mhz);
+      freq.append(el('span', 'sig-unit', 'MHz'));
+      const dial = el('div', 'nwr-dial');
+      dial.setAttribute('aria-hidden', 'true');
+      dial.append(...NWR_MHZ.map((f) => el('i', f === mhz ? 'on' : '')));
+      out.push(freq, dial);
+    }
+    out.push(el('div', 'alert-text', [r.callSign, r.site].filter(Boolean).join(' · ')));
+    if (r.sameCode) {
+      const same = el('div', 'alert-text', 'SAME ');
+      same.append(el('span', 'nwr-same', r.sameCode), r.county ? ` · ${r.county}` : '');
+      same.title = 'Program this code into a weather radio to get alerts for this county only.';
+      out.push(same, el('div', 'alert-time', 'approx location · check your county'));
+    }
+    $('radio').replaceChildren(...out);
+  }
+
+  // Mean synodic month from a known new moon; good to within about a day.
+  function renderMoon() {
+    const SYNODIC = 29.530588853;
+    const age = (((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % SYNODIC + SYNODIC) % SYNODIC;
+    const lit = Math.round((1 - Math.cos((2 * Math.PI * age) / SYNODIC)) / 2 * 100);
+    const waxing = age < SYNODIC / 2;
+    const name = lit <= 3 ? 'New moon' : lit >= 97 ? 'Full moon'
+      : lit >= 45 && lit <= 55 ? (waxing ? 'First quarter' : 'Last quarter')
+      : `${waxing ? 'Waxing' : 'Waning'} ${lit < 50 ? 'crescent' : 'gibbous'}`;
+    $('moon-text').textContent = `${name} · ${lit}%`;
+  }
+
+  function renderTicker(d, hpa) {
+    const msgs = [];
+    for (const a of d.alerts) msgs.push([`NWS · ${a.event.toUpperCase()}${a.expires ? ` UNTIL ${dayTime(a.expires).toUpperCase()}` : ''}`, true]);
+    if (d.daily[0]) msgs.push([`${d.daily[0].name.toUpperCase()} · ${d.daily[0].summary || ''}`.toUpperCase(), false]);
+    if (hpa != null) msgs.push([`PRESSURE ${fmt(hpa)} hPa`, false]);
+    if (d.observation && d.observation.station) msgs.push([`OBS ${d.observation.station.id} · ${d.observation.station.name || ''}`.toUpperCase(), false]);
+    msgs.push(['RUN YOUR OWN WEATHER STATION · WXR.FM/STATION', false]);
+    const spans = msgs.map(([text, active]) => el('span', `ticker-msg${active ? ' active' : ''}`, text));
+    // Twice, so the -50% scroll loops seamlessly.
+    $('ticker').replaceChildren(...spans, ...spans.map((s) => s.cloneNode(true)));
+  }
+
+  function showError(body, status) {
+    const outside = body && body.error === 'outside_coverage';
+    setStatus('off', outside ? 'NO COVERAGE' : status === 400 ? 'BAD LOCATION' : 'OFFLINE');
+    $('src-nws').className = 'status-item';
+    $('loc-name').textContent = outside ? 'Outside the US' : 'No data';
+    if (body && body.location) {
+      $('loc-coords').textContent = `≈ ${coord(body.location.lat, 'N', 'S')} · ${coord(body.location.lon, 'E', 'W')}`;
+      $('meta-geohash').textContent = body.location.geohash;
+    }
+    note(outside
+      ? 'wxr.fm covers the US (NWS) for now. Global coverage is on the roadmap.'
+      : (body && body.message) || `Something went wrong (${status}).`);
+    for (const id of ['tag-loc', 'tag-env', 'tag-fc']) setTag(id, 'off');
+    if (!data) setMarquee(null);
+  }
+
+  // --- Favicon + title marquee (ported from prototypes/dashboard-vue.html) ---------
+  function setFavicon(alerts, summary, isDay) {
+    const severe = alerts.some((a) => a.severity === 'Extreme' || a.severity === 'Severe');
+    const emoji = severe ? '⚠️' : alerts.length ? '❗' : skyEmoji(summary, isDay);
+    const bg = severe ? "<rect width='100' height='100' rx='20' fill='#c0392b'/>" : '';
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>${bg}<text y='0.9em' font-size='${bg ? 80 : 90}' x='${bg ? 8 : 0}'>${emoji}</text></svg>`;
+    $('favicon').href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  function skyEmoji(s, isDay) {
+    s = (s || '').toLowerCase();
+    if (/thunder|t-storm/.test(s)) return '⛈️';
+    if (/snow|flurr|sleet|ice/.test(s)) return '🌨️';
+    if (/shower/.test(s)) return '🌦️';
+    if (/rain|drizzle/.test(s)) return '🌧️';
+    if (/fog|haze|smoke|mist/.test(s)) return '🌫️';
+    if (/overcast|^cloudy|mostly cloudy/.test(s)) return '☁️';
+    if (/partly|mostly sunny|mostly clear|few clouds/.test(s)) return isDay ? '🌤️' : '☁️';
+    if (/sunny|clear|fair/.test(s)) return isDay ? '☀️' : '🌙';
+    if (/wind|breez/.test(s)) return '🌬️';
+    return '🌦️';
+  }
+
+  let marquee = 'wxr.fm    ';
+  let marqueeIndex = 0;
+  function setMarquee(d, temp, sky) {
+    const parts = [];
+    if (d) {
+      for (const a of d.alerts) parts.push(`⚠ ${a.event}`);
+      if (temp != null) parts.push(`${fmt(toF(temp))}°F`);
+      if (sky) parts.push(sky);
+      if (d.location.name) parts.push(d.location.name);
+    }
+    parts.push('wxr.fm');
+    marquee = parts.join('  ·  ') + '    ';
+    marqueeIndex = 0;
+    document.title = marquee;
+  }
+  setInterval(() => {
+    if (document.hidden) return;
+    document.title = marquee.slice(marqueeIndex) + marquee.slice(0, marqueeIndex);
+    marqueeIndex = (marqueeIndex + 1) % marquee.length;
+  }, 250);
+
+  // --- Small helpers ------------------------------------------------------------------
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function setStatus(kind, text) {
+    $('status').className = `status-item ${kind === 'live' ? 'active' : kind}`;
+    $('status-dot').className = `status-dot ${kind === 'live' ? '' : kind}`;
+    $('status-text').textContent = text;
+  }
+  function setTag(id, kind) {
+    const label = { live: 'LIVE', stale: 'STALE', off: 'NO DATA', sample: 'SAMPLE' }[kind];
+    $(id).className = `tag ${kind}`;
+    $(id).textContent = label;
+  }
+  function note(text) {
+    $('loc-note').hidden = !text;
+    $('loc-note').textContent = text;
+  }
+  function bar(id, w) { $(id).style.width = `${w}%`; }
+  function coord(n, pos, neg) { return n == null ? '--' : `${Math.abs(n).toFixed(4)}° ${n >= 0 ? pos : neg}`; }
+  function time(iso) {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
+  }
+  function dayTime(iso) {
+    return new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz });
+  }
+
+  // Back to the home page for the same place.
+  const q = new URLSearchParams(query());
+  if (q.has('lat')) document.querySelector('.wordmark').href = `/${q.get('lat')},${q.get('lon')}`;
+
+  load();
+  setInterval(load, REFRESH_MS);
+  // The observation can go stale while the tab sits open; re-render the age-based tags.
+  setInterval(() => data && render(), 60 * 1000);
+})();
+</script>
+</body>
+</html>

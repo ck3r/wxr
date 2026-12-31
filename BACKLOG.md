@@ -76,11 +76,12 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 
 | # | Task | Size | Notes |
 |---|------|------|-------|
-| B-1 | Agree on the direction from the prototype | S | in review |
-| B-2 | **Radar endpoint.** Serve NOAA's MRMS reflectivity (`opengeo.ncep.noaa.gov`, WMS layer `conus_bref_qcd`) through the Worker, cached per cell. No key, about 2 h of history in 2-minute steps. | M | the browser must not call NOAA itself (privacy, CSP). This layer is the lower 48; find the Alaska, Hawaii and Puerto Rico ones |
-| B-3 | **Build the home page** on `/api/v1/now` and B-2. Needs loading, error, stale and outside-US states, and units | M | |
-| B-4 | Self-host an open DIN-style font | S | the prototype uses Bahnschrift, which only Windows has |
-| B-5 | Favicon, social image and `/station` and `/privacy` in the same style | S | |
+| ~~B-1~~ | ~~Agree on the direction from the prototype~~ | S | done |
+| ~~B-2~~ | ~~**Radar endpoint.** NOAA radar through the Worker, cached per cell~~ | M | done, `api/src/radar.js`. Covers the lower 48, Alaska, Hawaii, Puerto Rico and Guam |
+| ~~B-3~~ | ~~**Build the home page** on `/api/v1/now` and B-2~~ | M | done. The first home page is now `/terminal`; decide whether to keep it |
+| B-4 | Self-host an open DIN-style font | S | the page uses Bahnschrift, which only Windows has; other devices get a fallback |
+| B-5 | `/station`, `/privacy` and the 404 page in the same style | S | page metadata, icon and social image are done |
+| B-6 | **Find a place** without typing coordinates into the address | S | see P2-1 and P2-3 |
 
 ## P1: Stations and radio (the differentiator)
 

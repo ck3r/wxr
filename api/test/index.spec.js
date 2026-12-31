@@ -37,13 +37,13 @@ describe('wxr Worker', () => {
 	it('serves the site at /', async () => {
 		const res = await server.fetch('https://wxr.fm/');
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('id="loc-name"');
+		expect(await res.text()).toContain('id="scope"');
 	});
 
 	it.each(['/35.23,-80.84', '/35.23,%20-80.84', '/35,-80/'])('serves the app for the location URL %s', async (path) => {
 		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('id="loc-name"');
+		expect(await res.text()).toContain('id="scope"');
 	});
 
 	it.each(['/nope', '/charlotte-nc', '/91,0', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
@@ -53,13 +53,13 @@ describe('wxr Worker', () => {
 		expect(await res.text()).toContain('No signal here');
 	});
 
-	it.each(['/privacy', '/station'])('serves %s', async (path) => {
+	it.each(['/privacy', '/station', '/terminal'])('serves %s', async (path) => {
 		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(200);
 	});
 
 	it('loads nothing from third parties', async () => {
-		for (const path of ['/', '/privacy', '/station', '/nope']) {
+		for (const path of ['/', '/privacy', '/station', '/terminal', '/nope']) {
 			const res = await server.fetch(`https://wxr.fm${path}`);
 			expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
 			const html = await res.text();

@@ -9,7 +9,7 @@ import { geohashEncode, geohashCenter, geohashSpread } from './model.js';
 import { redactCoords } from './privacy.js';
 import * as nws from './providers/nws.js';
 
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
 const CLIENT_MAX_AGE = 300;
 
@@ -48,6 +48,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			daily: r.daily,
 			alerts: r.alerts,
 			radio: r.radio,
+			county: r.county,
 			sources: r.sources,
 			generated: (deps.now ?? new Date()).toISOString(),
 			errors: r.errors,

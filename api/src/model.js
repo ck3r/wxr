@@ -30,7 +30,7 @@
  *
  * @typedef {object} Observation   current conditions from a real station
  * @property {string} time
- * @property {{ id: string, name: string | null, distance: Field } | null} station
+ * @property {{ id: string, name: string | null, lat: number | null, lon: number | null, distance: Field } | null} station
  * @property {string | null} summary
  * @property {Field} temperature
  * @property {Field} dewpoint
@@ -76,6 +76,9 @@
  * @property {Field} frequency     in Hz
  * @property {string | null} site  where the transmitter is, e.g. "Spencer Mtn., NC"
  * @property {string | null} sameCode  6 digits, programmed into a receiver to pick a county
+ * @property {number | null} lat  the transmitter's position, from src/data/transmitters.json
+ * @property {number | null} lon
+ * @property {number | null} watts
  * @property {string | null} county  the county sameCode stands for; show it, because the
  *                                 point is a cell center and may sit across a county line
  *
@@ -86,6 +89,7 @@
  * @property {ForecastPeriod[]} daily
  * @property {Alert[]} alerts
  * @property {Radio | null} radio
+ * @property {{ name: string, outline: [number, number][][] } | null} county  rings of [lat, lon], simplified
  * @property {string[]} sources
  * @property {string} generated
  * @property {{ part: string, message: string }[]} errors  parts that failed; the rest is still good

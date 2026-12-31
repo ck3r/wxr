@@ -61,7 +61,10 @@ const fixtures = {
 		},
 	},
 	radio: { callSign: 'WXL70', transmitterFrequency: '162.475', siteName: 'Charlotte', siteCity: 'Spencer Mtn.', siteState: 'NC' },
-	county: { properties: { name: 'Mecklenburg', state: 'NC' } },
+	county: {
+		properties: { name: 'Mecklenburg', state: 'NC' },
+		geometry: { type: 'Polygon', coordinates: [[[-81, 35], [-81.001, 35], [-80.6, 35], [-80.6, 35.5], [-80.8, 35.6], [-81, 35.5], [-81, 35]]] },
+	},
 	stations: {
 		features: [
 			{ properties: { stationIdentifier: 'KSTALE', name: 'Stale Airport' }, geometry: { coordinates: [-80.9, 35.2] } },
@@ -242,9 +245,20 @@ describe('/api/v1/now', () => {
 			callSign: 'WXL70',
 			frequency: { value: 162475000, unit: 'Hz', source: 'nws', confidence: 'high' },
 			site: 'Spencer Mtn., NC',
+			lat: 35.297,
+			lon: -81.115,
+			watts: 1000,
 			sameCode: '037119',
 			county: 'Mecklenburg',
 		});
+	});
+
+	it('gives the county border and station position for the scope', async () => {
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws().fetch, cache: memoryCache() });
+		const body = await res.json();
+		// [lat, lon], with the point 0.001 degrees from its neighbor thinned out
+		expect(body.county).toEqual({ name: 'Mecklenburg', outline: [[[35, -81], [35, -80.6], [35.5, -80.6], [35.6, -80.8], [35.5, -81], [35, -81]]] });
+		expect(body.observation.station).toMatchObject({ lat: 35.21, lon: -80.95 });
 	});
 
 	it.each([

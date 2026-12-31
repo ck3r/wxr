@@ -9,6 +9,7 @@
 import { handleIngest } from './ingest.js';
 import { handleNow } from './now.js';
 import { redactCoords } from './privacy.js';
+import { handleRadar } from './radar.js';
 import { handleStation } from './station.js';
 
 const json = (body, init = {}) =>
@@ -19,6 +20,9 @@ const json = (body, init = {}) =>
 
 /** Stations POST here; the rest of the path is their key. */
 const INGEST = '/api/v1/ingest/';
+
+/** Radar frames; the rest of the path is a geohash and maybe a time. */
+const RADAR = '/api/v1/radar/';
 
 /** Route table for GET /api/*. Handlers get (request, env, ctx). */
 const routes = {
@@ -78,7 +82,7 @@ export default {
 		if (pathname.startsWith('/api/')) {
 			const path = pathname.replace(/\/+$/, '');
 			const isIngest = path.startsWith(INGEST);
-			const handler = isIngest ? () => handleIngest(request, env, path.slice(INGEST.length)) : routes[path];
+			const handler = isIngest ? () => handleIngest(request, env, path.slice(INGEST.length)) : path.startsWith(RADAR) ? () => handleRadar(request, env, ctx, path.slice(RADAR.length)) : routes[path];
 			if (!handler) return json({ error: 'not_found', path: pathname }, { status: 404 });
 			const allow = isIngest ? ['POST'] : ['GET', 'HEAD'];
 			if (!allow.includes(request.method)) {
