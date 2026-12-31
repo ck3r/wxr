@@ -36,7 +36,7 @@ body {
   font: 16px/1.45 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif;
   font-variant-numeric: tabular-nums; padding: 20px clamp(16px, 3vw, 44px) 0;
 }
-.place { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.place { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 8px; }
 .place h1 { font-size: 22px; font-weight: 400; letter-spacing: .01em; }
 .place p { font-size: 20px; text-align: right; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); column-gap: clamp(24px, 3.5vw, 60px); }
@@ -85,9 +85,21 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
 .others li { display: grid; grid-template-columns: 92px 1fr; padding: 7px 0; border-top: 1px solid var(--line); }
 .others b { font-weight: 400; color: var(--fm); }
 
+/* Finding a place */
+#find { position: relative; width: min(100%, 340px); z-index: 2; }
+#find input { width: 100%; min-height: 44px; padding: 6px 14px; font: inherit; font-size: 18px; color: var(--ink); background: transparent; border: 1px solid var(--soft); border-radius: 4px; }
+#find input::placeholder { color: var(--soft); opacity: 1; }
+#find input:focus-visible { outline: 3px solid var(--fm); outline-offset: 2px; }
+#found { position: absolute; top: calc(100% + 6px); left: 0; right: 0; list-style: none; padding: 4px 0; background: var(--sky-low); border: 1px solid var(--soft); border-radius: 4px; }
+#found a, #found p { display: block; padding: 9px 14px; color: var(--ink); text-decoration: none; }
+#found a:hover, #found a:focus-visible { background: var(--line); outline-offset: -3px; }
+#found small { display: block; color: var(--soft); font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* Loading, missing and secondary text */
 .place .next { font-size: 15px; color: var(--soft); margin-top: 4px; }
 .place button { margin-left: 8px; color: var(--ink); }
+.place a { color: var(--ink); }
 button:disabled { opacity: .55; cursor: default; }
 #sources { margin-top: 44px; }
 #sources ul { list-style: none; padding: 0; margin-top: 10px; }
@@ -112,9 +124,11 @@ footer a { color: inherit; }
 
 @media (min-width: 961px) {
   .place h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .place div { margin-left: auto; }
 }
 @media (max-width: 960px) {
+  .place { flex-wrap: wrap; }
+  .place > div { margin-left: auto; }
+  #find { order: 3; width: 100%; margin-bottom: 20px; }
   main { grid-template-columns: minmax(0, 1fr); row-gap: 44px; }
   .band > h2 { font-size: 104px; }
   footer p { margin-left: 0; }
@@ -125,7 +139,9 @@ footer a { color: inherit; }
 </style>
 </head>
 <body>
-<header class="place"><h1>wxr.fm</h1><div><p id="place">Finding your weather…</p><p class="next"><span id="next-now"></span> <button id="refresh" type="button">Refresh now</button></p></div></header>
+<header class="place"><h1>wxr.fm</h1>
+<form id="find" role="search" autocomplete="off"><label class="sr" for="q">Find a place</label><input id="q" type="search" placeholder="City, ZIP or airport" maxlength="80" enterkeyhint="go" spellcheck="false"><ul id="found" hidden></ul><p class="sr" id="found-note" role="status"></p></form>
+<div><p id="place">Finding your weather…</p><p class="next" id="mine" hidden></p><p class="next"><span id="next-now"></span> <button id="refresh" type="button">Refresh now</button></p></div></header>
 <p class="notice" id="notice" role="status" hidden></p>
 <main>
   <section class="band" id="wx"><h2>wx<small>weather</small></h2><div>
@@ -167,7 +183,7 @@ footer a { color: inherit; }
   <a href="/station">Your station</a>
   <a id="terminal" href="/terminal">Terminal view</a>
   <a href="/privacy">Privacy</a>
-  <p>For another place, add its coordinates to the address: wxr.fm/35.23,-80.84</p>
+  <p>Every place has a short link, like wxr.fm/boise-id, wxr.fm/83702 or wxr.fm/boi</p>
 </footer>
 
 <script>
@@ -175,7 +191,8 @@ footer a { color: inherit; }
  * wxr.fm home page. The name is the layout: wx = weather by time, r = radar by place,
  * fm = radio by frequency. Data: /api/v1/now (shape in api/src/model.js) and /api/v1/radar.
  * Values arrive in SI units and are converted here.
- * Location: ?lat=&lon= or a /lat,lon path; otherwise the API uses IP location.
+ * Location: a path like /charlotte-nc, /28202, /clt or /lat,lon (the API reads all of them), or
+ * ?lat=&lon=. The bare address shows the place saved in this browser, or else uses IP location.
  */
 (() => {
   const RETRY_MS = 60e3, RADAR_MS = 5 * 60e3, STALE_MS = 2 * 3600e3, RADAR_STALE_MS = 20 * 60e3;
@@ -198,10 +215,61 @@ footer a { color: inherit; }
   function query() {
     const q = new URLSearchParams(location.search);
     if (q.has('lat') && q.has('lon')) return `?lat=${encodeURIComponent(q.get('lat'))}&lon=${encodeURIComponent(q.get('lon'))}`;
-    const m = decodeURIComponent(location.pathname).match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
-    return m ? `?lat=${m[1]}&lon=${m[2]}` : '';
+    const here = decodeURIComponent(location.pathname).replace(/^\/|\/$/g, '') || (saved() ? saved().path.slice(1) : '');
+    return here ? `?place=${encodeURIComponent(here)}` : '';
   }
-  $('terminal').href = `/terminal${query()}`;
+
+  // --- Your place -------------------------------------------------------------------------
+  // Kept in this browser only, and only when asked (site/privacy.html).
+  const KEY = 'wxr.place';
+  function saved() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); return s && /^\/[^/]+$/.test(s.path) && s.name ? s : null; } catch { return null; }
+  }
+  function renderMine() {
+    const mine = saved(), l = d.location, home = location.pathname === '/' && !location.search;
+    const button = (text, act) => { const b = el('button', text); b.type = 'button'; b.onclick = act; return b; };
+    const isMine = mine && (home || mine.path === l.path);
+    const parts = isMine
+      ? ['Your place', button('Forget it', () => { localStorage.removeItem(KEY); home ? location.reload() : renderMine(); })]
+      : home ? ['Based on your internet connection']
+      : [...(mine ? [Object.assign(el('a', `Back to ${mine.name}`), { href: '/' })] : []), button('Make this my place', () => {
+          try { localStorage.setItem(KEY, JSON.stringify({ name: l.name || 'your place', path: l.path })); renderMine(); } catch { $('mine').textContent = "Your browser wouldn't save it"; }
+        })];
+    $('mine').hidden = false;
+    $('mine').replaceChildren(...parts);
+    $('terminal').href = `/terminal${query()}`;
+  }
+
+  // --- Find a place -------------------------------------------------------------------------
+  // Answers come from our own server's list, so no other company sees what's typed.
+  let asked = 0, typing;
+  const say = (text) => { $('found-note').textContent = text; };
+  const close = () => { asked++; clearTimeout(typing); $('found').hidden = true; say(''); };
+  async function find() {
+    const q = $('q').value.trim(), mine = ++asked;
+    if (q.length < 2) { close(); return []; }
+    let places = null;
+    try { const res = await fetch(`/api/v1/places?q=${encodeURIComponent(q)}`); if (res.ok) places = (await res.json()).places; } catch {}
+    if (mine !== asked) return []; // typed more since
+    const row = (n) => { const li = el('li'); li.append(n); return li; };
+    const none = !places ? "Couldn't search. Check your connection." : 'No US place by that name. Try a ZIP code.';
+    $('found').replaceChildren(...(places && places.length ? places.map((p) => { const a = el('a', p.name); a.href = p.path; if (p.detail) a.append(el('small', p.detail)); return row(a); }) : [row(el('p', none))]));
+    $('found').hidden = false;
+    say(places && places.length ? `${places.length} ${places.length === 1 ? 'place' : 'places'} found` : none);
+    return places || [];
+  }
+  $('q').oninput = () => { clearTimeout(typing); typing = setTimeout(find, 150); };
+  $('find').onsubmit = async (e) => { e.preventDefault(); clearTimeout(typing); const [first] = await find(); if (first) location.href = first.path; };
+  $('find').onkeydown = (e) => {
+    if (e.key === 'Escape') { close(); $('q').focus(); }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || $('found').hidden) return;
+    e.preventDefault();
+    const stops = [$('q'), ...$('found').querySelectorAll('a')];
+    const next = stops[stops.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (next) next.focus();
+  };
+  addEventListener('pointerdown', (e) => { if (!$('find').contains(e.target)) close(); });
+  $('find').addEventListener('focusout', (e) => { if (e.relatedTarget && !$('find').contains(e.relatedTarget)) close(); });
 
   const withRefresh = (q, on) => (on ? `${q || '?'}${q ? '&' : ''}refresh=1` : q);
 
@@ -227,6 +295,8 @@ footer a { color: inherit; }
     // A place we don't cover won't change; anything else that failed might.
     const wait = status === 200 ? (body.nextUpdateIn ?? 600) * 1000 + 2000 : status === 400 || status === 404 ? Infinity : RETRY_MS;
     nextNow = Date.now() + Math.max(wait, 5000);
+    // A saved place that no longer exists shouldn't lock anyone out of the home page.
+    if (body.error === 'unknown_place' && location.pathname === '/' && !location.search) { localStorage.removeItem(KEY); return load(); }
     if (status !== 200) return failed(body, status);
     const first = !d;
     d = body;
@@ -290,7 +360,8 @@ footer a { color: inherit; }
     tz = d.location.timezone || undefined;
     const o = d.observation, h0 = d.hourly[0];
     document.documentElement.dataset.sky = h0 && h0.isDaytime ? 'day' : 'night';
-    $('place').replaceChildren(d.location.name || 'Unnamed place', ...(d.location.from === 'ip' ? [el('small', 'Based on your internet connection')] : []));
+    $('place').textContent = d.location.name || 'Unnamed place';
+    renderMine();
     const missing = [...new Set(d.errors.map((e) => PARTS[e.part]).filter(Boolean))];
     notice(missing.length ? `The National Weather Service didn't send ${missing.join(', ')}. Trying again soon.` : '');
 
@@ -389,7 +460,7 @@ footer a { color: inherit; }
   }
 
   // --- r --------------------------------------------------------------------------------
-  let frames = [], at = 0, timer;
+  let frames = [], off = [0, 0], at = 0, timer;
   let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** lat, lon → position on the scope: x right, y down, 1 = the outer ring. */
@@ -402,7 +473,7 @@ footer a { color: inherit; }
     if (!d) return;
     let body = {}, ok = false;
     try {
-      const res = await fetch(`/api/v1/radar/${d.location.geohash}`);
+      const res = await fetch(`/api/v1/radar/${d.location.geohash.slice(0, 5)}`);
       body = await res.json(); ok = res.ok;
     } catch {}
     let got = [];
@@ -414,7 +485,8 @@ footer a { color: inherit; }
       // Without the newest frame, "nearest rain" would describe the past.
       if (!got.length || got.at(-1).t !== Date.parse(body.frames.at(-1).time)) got = [];
     }
-    if (got.length) { frames = got; at = frames.length - 1; }
+    // Pictures are centered on a wider cell than the weather's, so note how far off center they are.
+    if (got.length) { off = xy(body.center.lat, body.center.lon); frames = got; at = frames.length - 1; }
     else if (!frames.length || body.error === 'no_radar') frames = [];
     describeRadar(body.error === 'no_radar' ? 'No radar covers this place' : "Radar isn't available right now");
     if (body.error !== 'no_radar') nextRadar = Date.now() + (got.length ? RADAR_MS : RETRY_MS);
@@ -448,7 +520,7 @@ footer a { color: inherit; }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = (j * n + i) * 4;
       if (p[k + 3] < 128 || !(p[k + 1] > p[k + 2] + (cold ? -40 : 40) || p[k] > p[k + 2] + 80)) continue;
-      const x = (i + .5) / n * 2 - 1, y = (j + .5) / n * 2 - 1, q = Math.hypot(x, y);
+      const x = (i + .5) / n * 2 - 1 + off[0], y = (j + .5) / n * 2 - 1 + off[1], q = Math.hypot(x, y);
       if (q <= 1 && (!best || q < best.q)) best = { q, x, y };
     }
     return best;
@@ -459,7 +531,7 @@ footer a { color: inherit; }
     c.width = c.height = Math.round(size * k); const g = c.getContext('2d'); g.scale(k, k);
     const m = size / 2, R = m - 2, P = ([x, y]) => [m + x * R, m + y * R];
     g.save(); g.beginPath(); g.arc(m, m, R, 0, 7); g.clip(); g.fillStyle = '#0b1116'; g.fillRect(0, 0, size, size);
-    if (frames[at]) { g.imageSmoothingEnabled = false; g.drawImage(frames[at].img, m - R, m - R, R * 2, R * 2); }
+    if (frames[at]) { g.imageSmoothingEnabled = false; g.drawImage(frames[at].img, m - R + off[0] * R, m - R + off[1] * R, R * 2, R * 2); }
     g.strokeStyle = '#7fe0b04d'; g.lineWidth = 1;
     for (const mi of [25, 50]) { g.beginPath(); g.arc(m, m, R * mi / RANGE_MI, 0, 7); g.stroke(); }
     g.beginPath(); g.moveTo(m, 0); g.lineTo(m, size); g.moveTo(0, m); g.lineTo(size, m); g.stroke();

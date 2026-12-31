@@ -1,15 +1,16 @@
 /**
- * GET /api/v1/now?lat=&lon=   (BACKLOG P0-4)
+ * GET /api/v1/now?lat=&lon=   or ?place=charlotte-nc (anything src/places.js can find)
  *
- * Without lat/lon it uses Cloudflare's IP location, so the front end can make one call.
- * Requests are snapped to the center of their geohash-5 cell (~5 km) and cached per
+ * Without a place it uses Cloudflare's IP location, so the front end can make one call.
+ * Requests are snapped to the center of their geohash-6 cell (~1 km) and cached per
  * cell, so everyone in the same cell shares one set of NWS calls.
  */
 import { geohashEncode, geohashCenter, geohashSpread } from './model.js';
 import { redactCoords } from './privacy.js';
+import { findPlace } from './places.js';
 import * as nws from './providers/nws.js';
 
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
 const CLIENT_MAX_AGE = 300;
 /** ?refresh=1 skips a cached copy at least this old, so one cell can't be made to call NWS nonstop. */
@@ -23,9 +24,9 @@ const REFRESH_MIN_AGE_MS = 60_000;
  */
 export async function handleNow(request, env, ctx, deps = {}) {
 	const coords = readCoords(request);
-	if (coords.error) return json({ error: 'bad_request', message: coords.error }, 400, 'no-store');
+	if (coords.error) return json({ error: coords.status === 404 ? 'unknown_place' : 'bad_request', message: coords.error }, coords.status ?? 400, 'no-store');
 
-	const geohash = geohashEncode(coords.lat, coords.lon, 5);
+	const geohash = geohashEncode(coords.lat, coords.lon, 6);
 	const center = geohashCenter(geohash);
 	const cache = deps.cache ?? caches.default;
 	const key = new Request(`https://wxr.fm/__cache/now/${CACHE_VERSION}/${geohash}`);
@@ -34,7 +35,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 	const hit = await cache.match(key);
 	const cached = hit && (await hit.json());
 	const refresh = new URL(request.url).searchParams.get('refresh') === '1' && now() - Date.parse(cached?.generated) >= REFRESH_MIN_AGE_MS;
-	if (hit && !refresh) return finish(cached, hit.status, coords.from, 'hit', now());
+	if (hit && !refresh) return finish(cached, hit.status, coords, 'hit', now());
 
 	let body;
 	let status = 200;
@@ -44,7 +45,8 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			userAgent: nws.userAgent(env.NWS_CONTACT),
 			fetch: deps.fetch,
 			now: deps.now,
-			alternates: geohashSpread(geohash),
+			// Shore towns can sit in a cell that's all water, so then look in the ~5 km cell around it.
+			alternates: [geohashSpread(geohash), geohashSpread(geohash.slice(0, 5))],
 		});
 		body = {
 			location: { ...center, geohash, name: r.place.name, timezone: r.place.timezone },
@@ -68,7 +70,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			body = { error: 'outside_coverage', message: err.message, location: { ...center, geohash } };
 		} else {
 			console.error('now: upstream failure', redactCoords(err?.stack ?? err));
-			if (cached) return finish(cached, hit.status, coords.from, 'hit', now()); // a refresh failed; this is still good
+			if (cached) return finish(cached, hit.status, coords, 'hit', now()); // a refresh failed; this is still good
 			return json({ error: 'upstream_error', message: 'The National Weather Service is not responding. Try again in a few minutes.' }, 502, 'no-store');
 		}
 	}
@@ -80,17 +82,21 @@ export async function handleNow(request, env, ctx, deps = {}) {
 	const put = cache.put(key, stored);
 	ctx?.waitUntil ? ctx.waitUntil(put) : await put;
 
-	return finish(body, status, coords.from, 'miss', now());
+	return finish(body, status, coords, 'miss', now());
 }
 
 /** Add the per-request bits that can't live in the shared cached body. */
-function finish(body, status, from, cacheState, now) {
+function finish(body, status, { from, place }, cacheState, now) {
 	// Seconds, so a page can count down without trusting the visitor's clock.
 	if (body.nextUpdate) body.nextUpdateIn = Math.max(0, Math.round((Date.parse(body.nextUpdate) - now) / 1000));
-	if (body.location) body.location.from = from;
+	if (body.location) {
+		body.location.from = from;
+		if (place?.name) body.location.name = place.name;
+		body.location.path = place?.path ?? `/${body.location.geohash}`;
+	}
 	// An IP-located answer belongs to one visitor: the same URL means another place for
 	// someone else, or for them after they move. The per-cell edge cache still applies.
-	const cc = status === 200 && from === 'query' ? `public, max-age=${CLIENT_MAX_AGE}` : 'no-store';
+	const cc = status === 200 && from !== 'ip' ? `public, max-age=${CLIENT_MAX_AGE}` : 'no-store';
 	return json(body, status, cc, { 'x-wxr-cache': cacheState });
 }
 
@@ -99,6 +105,10 @@ function readCoords(request) {
 	const hasLat = q.has('lat');
 	const hasLon = q.has('lon');
 
+	if (q.has('place')) {
+		const place = findPlace(q.get('place'));
+		return place ? { lat: place.lat, lon: place.lon, from: 'place', place } : { error: "We don't know that place.", status: 404 };
+	}
 	if (!hasLat && !hasLon) {
 		const cf = request.cf ?? {};
 		const lat = Number(cf.latitude);

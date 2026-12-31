@@ -23,10 +23,11 @@
  * @typedef {object} Location
  * @property {number} lat
  * @property {number} lon
- * @property {string} geohash      5 chars (~5 km), also the cache key
+ * @property {string} geohash      6 chars (~1 km), also the cache key
  * @property {string | null} name  e.g. "Charlotte, NC"
  * @property {string | null} timezone  IANA name
- * @property {'query' | 'ip'} from  where the coordinates came from
+ * @property {'query' | 'place' | 'ip'} from  where the coordinates came from
+ * @property {string} path         this place's own page, e.g. "/charlotte-nc" or "/dnq8bg"
  *
  * @typedef {object} Observation   current conditions from a real station
  * @property {string} time
@@ -173,14 +174,16 @@ export function geohashCenter(hash) {
 	return { lat: r4((latLo + latHi) / 2), lon: r4((lonLo + lonHi) / 2) };
 }
 
-/** Eight more points inside a geohash-5 cell, around its center (a 3 × 3 grid without the middle). */
+/** Eight more points inside a geohash cell, around its center (a 3 × 3 grid without the middle). */
 export function geohashSpread(hash) {
 	const { lat, lon } = geohashCenter(hash);
-	const step = 180 / 2 ** 12 / 3; // a geohash-5 cell is 180/2^12 degrees on each side
+	const bits = hash.length * 5;
+	const stepLat = 180 / 2 ** Math.floor(bits / 2) / 3;
+	const stepLon = 360 / 2 ** Math.ceil(bits / 2) / 3;
 	const r4 = (n) => Math.round(n * 1e4) / 1e4;
 	return [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([y, x]) => ({
-		lat: r4(lat + y * step),
-		lon: r4(lon + x * step),
+		lat: r4(lat + y * stepLat),
+		lon: r4(lon + x * stepLon),
 	}));
 }
 

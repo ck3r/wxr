@@ -12,7 +12,7 @@ export default defineConfig({
 						miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') } },
 					})),
 				],
-				test: { name: 'api', include: ['test/now.spec.js', 'test/ingest.spec.js', 'test/station.spec.js', 'test/radar.spec.js'] },
+				test: { name: 'api', include: ['test/now.spec.js', 'test/ingest.spec.js', 'test/station.spec.js', 'test/radar.spec.js', 'test/places.spec.js'] },
 			},
 			{
 				// The whole Worker as deployed, static files and routing included.

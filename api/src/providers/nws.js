@@ -14,6 +14,7 @@
  * Docs: https://www.weather.gov/documentation/services-web-api
  */
 import { UNITS, field, compassToDegrees, haversine } from '../model.js';
+import { airportsNear } from '../places.js';
 import transmitters from '../data/transmitters.json';
 
 export const SOURCE = 'nws';
@@ -45,8 +46,8 @@ export class UpstreamError extends Error {
 /**
  * @param {number} lat
  * @param {number} lon
- * @param {{ userAgent: string, fetch?: typeof fetch, now?: Date, alternates?: { lat: number, lon: number }[] }} opts
- *   alternates: other points to try when lat,lon is on water
+ * @param {{ userAgent: string, fetch?: typeof fetch, now?: Date, alternates?: { lat: number, lon: number }[][] }} opts
+ *   alternates: other points to try when lat,lon is on water, in groups, nearest group first
  * @returns {Promise<Omit<import('../model.js').Now, 'location' | 'generated'> & { place: { name: string | null, timezone: string | null } }>}
  */
 export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now = new Date(), alternates = [] }) {
@@ -75,13 +76,19 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 	}
 
 	// A cell center can be in a bay while the city is on shore (Miami, Honolulu). NWS then
-	// gives marine forecasts and alerts, so prefer land anywhere in the same cell.
+	// gives marine forecasts and alerts, so prefer land nearby.
 	if (point.type === 'marine') {
-		const tries = await Promise.all(
-			alternates.map((p) => get(`${BASE}/points/${p.lat},${p.lon}`).then((r) => ({ ...p, point: r.properties }), () => null)),
-		);
-		const land = tries.find((t) => t?.point.type === 'land');
-		if (land) ({ lat, lon, point } = land);
+		for (const group of alternates) {
+			const tries = await Promise.all(
+				group.map((p) => get(`${BASE}/points/${p.lat},${p.lon}`).then((r) => ({ ...p, point: r.properties }), () => null)),
+			);
+			const distance = (p) => haversine(lat, lon, p.lat, p.lon);
+			const land = tries.filter((t) => t?.point.type === 'land').sort((a, b) => distance(a) - distance(b))[0];
+			if (land) {
+				({ lat, lon, point } = land);
+				break;
+			}
+		}
 	}
 
 	const errors = [];
@@ -136,7 +143,12 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 
 /** Nearest station with a fresh temperature; falls back to the nearest one with anything. */
 async function latestObservation(get, stationsUrl, lat, lon, now) {
-	const stations = (await get(stationsUrl)).features.slice(0, MAX_STATIONS);
+	let stations = (await get(stationsUrl)).features.slice(0, MAX_STATIONS);
+	// NWS lists no stations at all for some areas (Anchorage, December 2026). Most airports
+	// are stations under their own code, so ask for those.
+	if (!stations.length) {
+		stations = airportsNear(lat, lon, MAX_STATIONS + 2).map((a) => ({ properties: { stationIdentifier: a.id, name: a.name }, geometry: { coordinates: [a.lon, a.lat] } }));
+	}
 	let fallback = null;
 	for (const st of stations) {
 		let obs;

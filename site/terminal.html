@@ -759,8 +759,7 @@ body { background: #080c0e; }
   function query() {
     const q = new URLSearchParams(location.search);
     if (q.has('lat') && q.has('lon')) return `?lat=${encodeURIComponent(q.get('lat'))}&lon=${encodeURIComponent(q.get('lon'))}`;
-    const m = decodeURIComponent(location.pathname).match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
-    return m ? `?lat=${m[1]}&lon=${m[2]}` : '';
+    return q.has('place') ? `?place=${encodeURIComponent(q.get('place'))}` : '';
   }
 
   let data = null;
@@ -1026,6 +1025,7 @@ body { background: #080c0e; }
 
   // Back to the home page for the same place.
   const q = new URLSearchParams(query());
+  if (q.has('place')) document.querySelector('.wordmark').href = `/${encodeURIComponent(q.get('place'))}`;
   if (q.has('lat')) document.querySelector('.wordmark').href = `/${q.get('lat')},${q.get('lon')}`;
 
   load();

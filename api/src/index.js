@@ -8,6 +8,7 @@
 
 import { handleIngest } from './ingest.js';
 import { handleNow } from './now.js';
+import { findPlace, handlePlaces } from './places.js';
 import { redactCoords } from './privacy.js';
 import { handleRadar } from './radar.js';
 import { handleStation } from './station.js';
@@ -46,25 +47,24 @@ const routes = {
 	// Current conditions, forecast and alerts for a point (NWS, US only).
 	'/api/v1/now': handleNow,
 
+	// Place search: cities, ZIP codes and airports.
+	'/api/v1/places': handlePlaces,
+
 	// A station's own latest readings, for whoever has its key.
 	'/api/v1/station': handleStation,
 };
 
 /**
- * True for paths the front end can turn into a location: /lat,lon.
- * Keep in step with query() in site/index.html. Anything else must 404, because the
- * app would quietly show the visitor's IP location instead of the place in the URL.
- * TODO(P2-3): add geohashes and aliases here once the front end resolves them.
+ * True for paths that name a place: /charlotte-nc, /28202, /clt, /dnq8bg or /lat,lon.
+ * The front end passes the path to /api/v1/now?place=, which uses the same findPlace().
+ * Anything else must 404, because the app would show the visitor's own weather instead.
  */
 export function isLocationPath(pathname) {
-	let path;
 	try {
-		path = decodeURIComponent(pathname);
+		return findPlace(decodeURIComponent(pathname).replace(/^\/|\/$/g, '')) != null;
 	} catch {
 		return false;
 	}
-	const m = path.match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
-	return Boolean(m) && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180;
 }
 
 async function notFoundPage(request, env) {

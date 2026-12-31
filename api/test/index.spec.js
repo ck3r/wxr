@@ -40,13 +40,13 @@ describe('wxr Worker', () => {
 		expect(await res.text()).toContain('id="scope"');
 	});
 
-	it.each(['/35.23,-80.84', '/35.23,%20-80.84', '/35,-80/'])('serves the app for the location URL %s', async (path) => {
+	it.each(['/35.23,-80.84', '/35.23,%20-80.84', '/35,-80/', '/charlotte-nc', '/St.%20Louis,%20MO', '/28202', '/clt', '/KCLT', '/dnq8bg'])('serves the app for the location URL %s', async (path) => {
 		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(200);
 		expect(await res.text()).toContain('id="scope"');
 	});
 
-	it.each(['/nope', '/charlotte-nc', '/91,0', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
+	it.each(['/nope', '/charlotte', '/charlotte-zz', '/00000', '/events', '/91,0', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
 		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(404);
 		expect(res.headers.get('content-type')).toContain('text/html');

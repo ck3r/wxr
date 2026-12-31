@@ -26,13 +26,16 @@ Meshtastic/LoRa, ADS-B, lightning, NOAA Weather Radio), alongside the usual fore
 browser ──► Cloudflare (wxr.fm) ──► Worker "wxr"
                                      ├─ /api/*     → api/src/index.js
                                      ├─ real files → site/
-                                     ├─ /lat,lon   → site/index.html
+                                     ├─ a place    → site/index.html   (/charlotte-nc, /28202, /clt, /dnq8bg, /35.23,-80.84)
                                      └─ anything else → site/404.html (status 404)
 ```
 
-Same origin for site and API, so there's no CORS and no `api.` subdomain. When the front end
-learns a new kind of location URL (geohash, city), add it to `isLocationPath()` in
-`api/src/index.js`; until then it's a 404 rather than the wrong place's weather.
+Same origin for site and API, so there's no CORS and no `api.` subdomain. `findPlace()` in
+`api/src/places.js` decides what counts as a place, for both the address and `/api/v1/now?place=`.
+Anything it doesn't know is a 404 rather than the wrong place's weather.
+
+The place lists (`api/src/data/*.txt`) are built from Census Bureau and OurAirports files. Refresh
+them about once a year: `cd api && node scripts/update-places.mjs`.
 
 ## Develop
 
@@ -50,7 +53,8 @@ Endpoints:
 |---|---|
 | `/api/health` | `{ status, time }` |
 | `/api/v1/whereami` | IP location from Cloudflare (no key) |
-| `/api/v1/now?lat=&lon=` | Current observation, 48 h hourly, 7-day forecast, active alerts and the NOAA Weather Radio transmitter from NWS, in the normalized model (`api/src/model.js`: SI units, every value a `{ value, unit, source, confidence }` field). Omit `lat`/`lon` to use IP location. Cached per geohash-5 cell (~5 km) for 10 min, looked up at the cell center, or at land in the cell if the center is on water; IP-located responses are `no-store` in the browser. `nextUpdate` and `nextUpdateIn` (seconds) say when the cached copy expires; `refresh=1` skips a copy more than a minute old. `observation.interval` is how often the station reports, in minutes, and `forecastUpdated` is when the forecast last changed. Non-US points get `404 { error: "outside_coverage" }`; an NWS outage gets `502`. If one part fails (e.g. hourly), the rest still returns and `errors` says what's missing. |
+| `/api/v1/places?q=` | Up to 8 matching US cities, ZIP codes and airports, best first, each with a `name` and the `path` of its page |
+| `/api/v1/now?lat=&lon=` or `?place=` | Current observation, 48 h hourly, 7-day forecast, active alerts and the NOAA Weather Radio transmitter from NWS, in the normalized model (`api/src/model.js`: SI units, every value a `{ value, unit, source, confidence }` field). `place` takes anything that works as an address, such as `charlotte-nc`; one we don't know gets `404 { error: "unknown_place" }`. With neither, it uses IP location. Cached per geohash-6 cell (~1 km) for 10 min, looked up at the cell center, or at land up to about 5 km away if the center is on water; IP-located responses are `no-store` in the browser. `nextUpdate` and `nextUpdateIn` (seconds) say when the cached copy expires; `refresh=1` skips a copy more than a minute old. `observation.interval` is how often the station reports, in minutes, and `forecastUpdated` is when the forecast last changed. Non-US points get `404 { error: "outside_coverage" }`; an NWS outage gets `502`. If one part fails (e.g. hourly), the rest still returns and `errors` says what's missing. |
 | `/api/v1/radar/{geohash5}` | The last hour of NOAA radar around a cell: `frames`, oldest first, each with a `time` and the `url` of a PNG (75 miles from center to edge). `404 no_radar` where NOAA has no mosaic, `503 radar_stale` when it has nothing recent. |
 | `POST /api/v1/ingest/{stationKey}` | Stores readings from a weather station. See Stations below. |
 | `/api/v1/station` | A station's latest reading from each sensor. Needs an `Authorization: Bearer {stationKey}` header. |

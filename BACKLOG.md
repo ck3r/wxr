@@ -1,6 +1,6 @@
 # wxr.fm Backlog
 
-_Last groomed: 2026-12-30_
+_Last groomed: 2026-12-31_
 
 **Focus:** hobbyist weather stations and radio. Every priority call below asks
 whether the work moves us toward "my station + the airwaves around me" or is
@@ -81,7 +81,7 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 | ~~B-3~~ | ~~**Build the home page** on `/api/v1/now` and B-2~~ | M | done. The first home page is now `/terminal`; decide whether to keep it |
 | B-4 | Self-host an open DIN-style font | S | the page uses Bahnschrift, which only Windows has; other devices get a fallback |
 | B-5 | `/station`, `/privacy` and the 404 page in the same style | S | page metadata, icon and social image are done |
-| B-6 | **Find a place** without typing coordinates into the address | S | see P2-1 and P2-3 |
+| ~~B-6~~ | ~~**Find a place** without typing coordinates into the address~~ | S | done with P2-3 |
 
 ## P1: Stations and radio (the differentiator)
 
@@ -91,7 +91,7 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 | P1-2 | **`/station` page.** Generate a station key (needs its own rate limit; `npm run station:new` does it for now), show copy-paste setup per source, and run a "last packet received" check. Your station leads the dashboard, with a **station vs. NWS delta** (e.g. "your sensor reads 3° colder than the forecast"). | M | First version done: enter a key, see each sensor's latest reading, last packet time and temperature vs. NWS. **Left:** public key creation, your station on the main dashboard, pressure comparison (stations report it as measured, NWS at sea level) |
 | P1-3 | **NWS alerts + favicon/title states.** Use alerts from P0-4. Switch the favicon to warning states (⚠️ / red background) and lead the marquee with the alert. | S | the prototypes already have the favicon and marquee code |
 | ~~P1-4~~ | ~~**NOAA Weather Radio panel.** Show the nearest NWR transmitter, its frequency (162.400–162.550 MHz) and SAME code.~~ | S | **Done.** `radio` in `/api/v1/now`, from NWS. NWS's API has no on-air status, so outages aren't shown |
-| P1-4a | **Right county near borders and coasts.** NWS is asked about the center of a 5 km cell, so alerts, forecast and SAME code can belong to a neighbor: downtown Manhattan gets New Jersey, downtown Anchorage gets a marine zone. Cells centered on water now try 8 other points in the cell, which fixes Miami, Honolulu and San Juan. Full fix: smaller cells (geohash-6, about 1 km), which sends NWS a more exact location. | S | warnings depend on it |
+| ~~P1-4a~~ | ~~**Right county near borders and coasts.**~~ Weather is now looked up per ~1 km cell instead of ~5 km. Manhattan and Anchorage get their own alerts and SAME codes. A cell on a county line can still get the neighbor's. | S | done |
 | P1-5 | **Nearby amateur stations (CWOP/APRS)** on the map and Signals panel, via APRS-IS (Workers can open TCP sockets) or a third-party API. | M | **Shelved 2026-12-30**, waiting on an answer about which login a receive-only site without a ham license should use. An 11-minute listen found 24 weather stations within 50 miles of Charlotte (10 within 25, 1 within 10). Findings: receive-only (`pass -1`) is an official mode; a local Worker connected fine. Needs both `noam.aprs2.net` and `cwop.aprs.net` (port 14580, `r/lat/lon/km` filter), which carry different stations. Stations report every 5–15 min, so hold a connection per viewed area in a Durable Object; the free plan allows about 28 h of that a day in total. aprs.fi's API forbids background collection. NWS's own station list has no amateur stations. **Decided:** show rough distance only ("3 mi NE"), and strip callsigns and positions on the server |
 | P1-6 | **Meshtastic / LoRa panel.** Show live data from H-3, plus any public mesh nodes nearby that report environment telemetry. | M | |
 
@@ -99,9 +99,10 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 
 | # | Item | Size | Notes |
 |---|---|---|---|
-| P2-1 | **Location resolution per `docs/location-resolution-flow.svg`.** Check localStorage first, then IP + timezone, then the "not you?" prompt. Offer browser geolocation on explicit click only. Output a canonical location object. | M | |
+| P2-1 | _Partly done:_ search, and "Make this my place" kept in the browser. **Left:** browser geolocation. **Location resolution per `docs/location-resolution-flow.svg`.** Check localStorage first, then IP + timezone, then the "not you?" prompt. Offer browser geolocation on explicit click only. Output a canonical location object. | M | |
 | P2-2 | ~~**Path routing.**~~ Solved by the Worker: `/lat,lon` serves `site/index.html` and the front end reads `location.pathname`; other unknown paths are a 404. | S | done |
-| P2-3 | **URL scheme.** Make the geohash the canonical URL. Accept airport, ZIP and city slugs as aliases, plus a raw lat,lon fallback. Use only geohash and lat,lon outside the US (ZIP/airport aliases are country-specific). Each new form also goes in `isLocationPath()` in `api/src/index.js`; until then it's a 404. | M | |
+| ~~P2-3~~ | ~~**URL scheme.**~~ `/charlotte-nc`, `/28202`, `/clt`, 6-character geohashes and `/lat,lon`. | M | done, `api/src/places.js` |
+| P2-3a | **Townships and neighborhoods in search.** The Census city list leaves out New England towns and the townships of NJ, PA, NY and the Midwest unless they have a built-up center of the same name. ZIP codes work there. Fix: add the Census county-subdivision list. ZIPs that are only PO boxes are missing too. | S | |
 | P2-4 | **Units toggle.** Support °F/°C, mph/kt/m·s, hPa/inHg. Defaults follow locale, which is free once the internal units are SI (P0-3). | S | |
 | P2-5 | **Context-aware views.** A shared link shows a snapshot card with an OG image. A return visit leads with "what changed". | M–L | |
 
