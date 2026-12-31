@@ -59,12 +59,11 @@ Endpoints:
 
 Readings go into a D1 database (`api/migrations/`). There's no way to read them back over the API yet.
 
-First-time setup, in `api/`. Without `--remote`, both commands use the local dev database instead:
+Run these in `api/`. Without `--remote`, both use the local dev database instead:
 
 ```sh
-npm run deploy                    # live only: creates the database and writes its ID to wrangler.jsonc; commit that
-npm run db:migrate -- --remote    # creates the tables; run again whenever migrations/ changes
-npm run station:new -- --remote   # prints a new station's key, once
+npx wrangler d1 migrations apply DB --remote   # creates the tables; run again whenever migrations/ changes
+node scripts/new-station.mjs --remote          # prints a new station's key, once
 ```
 
 Send one reading or an array of up to 100, at most 60 requests a minute:
