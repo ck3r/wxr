@@ -62,7 +62,8 @@ describe('wxr Worker', () => {
 		for (const path of ['/', '/privacy', '/station', '/terminal', '/nope']) {
 			const res = await server.fetch(`https://wxr.fm${path}`);
 			expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
-			const html = await res.text();
+			// A canonical link names the page's own address; browsers don't fetch it.
+			const html = (await res.text()).replace('<link rel="canonical" href="https://wxr.fm/">', '');
 			expect(html).not.toMatch(/<(?:script|link|img|iframe)[^>]+(?:src|href)=["']?(?:https?:)?\/\//i);
 		}
 	});

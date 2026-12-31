@@ -13,7 +13,7 @@ Meshtastic/LoRa, ADS-B, lightning, NOAA Weather Radio), alongside the usual fore
 | Path | What it is |
 |---|---|
 | `BACKLOG.md` | Prioritized backlog. Start here. |
-| `site/` | The public site: static files served at wxr.fm. `index.html` loads `/api/v1/now` (no build step, no framework). Each panel is tagged LIVE, STALE, NO DATA or SOON. Location comes from `?lat=&lon=`, a `/lat,lon` path, or IP. |
+| `site/` | The public site: static files served at wxr.fm. `index.html` is the home page: wx (weather), r (radar), fm (radio). No build step, no framework. |
 | `api/` | Cloudflare Worker. Serves `site/` as static assets and handles `/api/*`. |
 | `docs/` | Product notes, the analog-scene concept and sketches, the sensor/station wishlist, and the location-resolution flow diagram. |
 | `prototypes/` | Single-file experiments: the analog light-field scene (`scene/`), Vue dashboard (OpenWeather), animated favicon, scrolling title. Not deployed. |
@@ -55,7 +55,7 @@ Endpoints:
 | `POST /api/v1/ingest/{stationKey}` | Stores readings from a weather station. See Stations below. |
 | `/api/v1/station` | A station's latest reading from each sensor. Needs an `Authorization: Bearer {stationKey}` header. |
 
-`site/index.html` uses `/api/v1/now`. `site/station.html` (wxr.fm/station) uses both `/api/v1/station` and `/api/v1/now`.
+`site/index.html` uses `/api/v1/now` and `/api/v1/radar`; `site/terminal.html`, the first home page, uses only `/api/v1/now`. `site/station.html` (wxr.fm/station) uses both `/api/v1/station` and `/api/v1/now`.
 
 ## Stations
 
