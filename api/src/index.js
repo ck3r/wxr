@@ -11,6 +11,7 @@ import { handleNow } from './now.js';
 import { findPlace, handlePlaces } from './places.js';
 import { redactCoords } from './privacy.js';
 import { handleRadar } from './radar.js';
+import { handleRivers } from './rivers.js';
 import { handleSpace, handleSpaceFile } from './space.js';
 import { handleStation } from './station.js';
 
@@ -54,6 +55,9 @@ const routes = {
 	// Place search: cities, ZIP codes and airports.
 	'/api/v1/places': handlePlaces,
 
+	// River levels, flow and flood status near a point (NOAA).
+	'/api/v1/rivers': handleRivers,
+
 	// Solar flares, magnetic storms and what drives them (NOAA). The same for everyone.
 	'/api/v1/space': handleSpace,
 
@@ -75,7 +79,7 @@ export function isLocationPath(pathname) {
 }
 
 /** Pages that can be about one place, at /{place}/{page}, like /boise-id/space. */
-const PLACE_PAGES = ['space'];
+const PLACE_PAGES = ['field', 'space'];
 function pageFor(pathname) {
 	const [, place, page] = pathname.match(/^(\/.+)\/([a-z]+)\/?$/) ?? [];
 	if (PLACE_PAGES.includes(page) && isLocationPath(place)) return `/${page}`;

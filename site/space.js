@@ -3,11 +3,9 @@
  * NOAA's figures are for the whole planet; this works out what they mean for one place.
  * `space` is the body of /api/v1/space, and `d` the body of /api/v1/now.
  */
-const RAD = Math.PI / 180, STORM_KP = 4.67; // NOAA rounds 4.67 up to Kp 5, a G1 storm
+import { dayTime, format, onPoint, showTip, svg } from './page.js';
 
-export const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
-export const format = (t, tz, o) => new Date(t).toLocaleString('en-US', { timeZone: tz, ...o });
-export const dayTime = (t, tz) => format(t, tz, { weekday: 'long', hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+const RAD = Math.PI / 180, STORM_KP = 4.67; // NOAA rounds 4.67 up to Kp 5, a G1 storm
 
 // --- Aurora -----------------------------------------------------------------------------
 
@@ -62,31 +60,6 @@ export function stormAhead(space, tz) {
   if (!ahead.length) return '';
   const top = ahead.reduce((a, b) => (b.kp > a.kp ? b : a));
   return top.kp < STORM_KP ? 'No magnetic storms are forecast for the next 3 days.' : `${stormName(top.kp)} magnetic storm forecast for ${dayTime(top.start, tz)}.`;
-}
-
-// --- Tooltip ----------------------------------------------------------------------------
-
-let tip;
-export function showTip(e, text) {
-  if (!tip) {
-    tip = document.createElement('div');
-    tip.style.cssText = 'position:fixed;pointer-events:none;z-index:5;padding:6px 10px;border:1px solid #b3bad8;border-radius:4px;background:#0b1116;color:#f1f3fb;font-size:14px;white-space:pre';
-    tip.setAttribute('aria-hidden', 'true'); // the same figures are in the table and label
-    document.body.append(tip);
-    addEventListener('scroll', hideTip, { passive: true });
-  }
-  tip.hidden = false;
-  tip.textContent = text;
-  tip.style.left = `${Math.max(8, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8))}px`;
-  tip.style.top = `${Math.max(8, e.clientY - tip.offsetHeight - 12)}px`;
-}
-export function hideTip() { if (tip) tip.hidden = true; }
-
-/** Calls `move` under a mouse or a finger, and `leave` after. A tapped tip stays until the next touch. */
-export function onPoint(node, move, leave = () => {}) {
-  node.addEventListener('pointerdown', move);
-  node.addEventListener('pointermove', move);
-  node.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') { hideTip(); leave(); } });
 }
 
 // --- Kp bars ----------------------------------------------------------------------------

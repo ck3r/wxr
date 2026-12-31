@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field page · wxr.fm</title>
+<meta name="description" content="For a day outside, anywhere in the US: the best hours in the forecast, light times, nearby river levels, compass correction, and a card to print.">
+<link rel="canonical" href="https://wxr.fm/field">
+<meta name="theme-color" content="#161d38">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wxr.fm">
+<meta property="og:url" content="https://wxr.fm/field">
+<meta property="og:title" content="Field page · wxr.fm">
+<meta property="og:description" content="For a day outside: the best hours in the forecast, light times, river levels, compass correction, and a card to print.">
+<meta property="og:image" content="https://wxr.fm/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The name wxr.fm in three parts: wx for weather, r for radar, .fm for radio, above a temperature curve, a radar scope and a tuning dial.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+* { box-sizing: border-box; margin: 0; }
+:root { --sky: #161d38; --sky-low: #2b3157; --ink: #f1f3fb; --soft: #b3bad8; --line: #ffffff24; --r: #7fe0b0; --alert: #ff8a75; --rain: #6fb3e8; --night: #0b112659; --needle: #ff6b57; --halo: #1c2341; }
+:root[data-sky="day"] { --sky: #9fc3df; --sky-low: #dbe7ec; --ink: #13233a; --soft: #3a4f69; --line: #13233a2e; --r: #0b5a45; --alert: #a32313; --rain: #1f5f99; --night: #13233a24; --needle: #b3261e; --halo: #b5d0e4; }
+html { background: var(--sky-low); }
+body {
+  min-height: 100vh; color: var(--ink); background: linear-gradient(var(--sky), var(--sky-low)) no-repeat;
+  font: 16px/1.45 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; padding: 20px clamp(16px, 3vw, 44px) 0;
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; padding: 5px 16px; min-height: 44px; cursor: pointer; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--r); outline-offset: 2px; }
+.soft { color: var(--soft); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; font-size: 20px; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 24px; margin-top: 28px; padding-bottom: 12px; border-bottom: 2px solid var(--r); }
+h1 { font-size: clamp(44px, 7vw, 88px); font-weight: 600; letter-spacing: -.035em; line-height: 1; color: var(--r); }
+h2 { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+.alert { margin-top: 16px; padding: 10px 14px; border: 2px solid var(--alert); border-radius: 4px; }
+.alert b { color: var(--alert); font-size: 18px; font-weight: 600; }
+.alert summary { cursor: pointer; }
+.alert div { margin-top: 10px; white-space: pre-line; overflow-wrap: anywhere; }
+#best { margin: 24px 0 36px; }
+#when { font-size: clamp(28px, 4vw, 44px); font-weight: 300; line-height: 1.15; letter-spacing: -.02em; }
+#why { font-size: 20px; margin-top: 6px; max-width: 46em; }
+.chart { display: block; width: 100%; overflow: visible; margin-top: 26px; }
+.chart text { fill: var(--soft); font-size: 14px; }
+.chart .strong { fill: var(--ink); }
+.chart .halo { paint-order: stroke; stroke: var(--halo); stroke-width: 3px; stroke-linejoin: round; }
+.under { margin-top: 6px; font-size: 14px; }
+main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px clamp(24px, 3.5vw, 60px); align-items: start; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+td, th { text-align: right; font-weight: 400; padding: 7px 0 7px 8px; border-top: 1px solid var(--line); vertical-align: baseline; white-space: nowrap; }
+th { color: var(--soft); font-size: 14px; border-top: 0; }
+td:first-child, th:first-child { text-align: left; padding-left: 0; }
+#rivers { list-style: none; padding: 0; margin-top: 12px; }
+#rivers li { padding: 10px 0; border-top: 1px solid var(--line); }
+#rivers .level { font-size: 22px; font-weight: 300; }
+#rivers .high { color: var(--alert); font-weight: 600; }
+#compass { width: 180px; margin: 14px 0; }
+#lines { display: grid; gap: 18px; }
+footer { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 44px; padding: 16px 0 24px; border-top: 1px solid var(--line); font-size: 15px; }
+footer p { margin-left: auto; color: var(--soft); }
+.paper { display: none; }
+[hidden] { display: none !important; }
+@media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); } footer p { margin-left: 0; } }
+
+/* The card: one side of letter or A4 paper, black ink only. */
+@media print {
+  @page { margin: 11mm; }
+  :root, :root[data-sky] { --sky: #fff; --sky-low: #fff; --ink: #000; --soft: #333; --line: #999; --r: #000; --alert: #000; --rain: #666; --night: #0000001c; --needle: #000; --halo: #fff; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html, body { background: #fff; min-height: 0; }
+  body { padding: 0; font-size: 9pt; line-height: 1.25; }
+  .screen { display: none !important; }
+  #back { display: grid; grid-template-columns: 1.9fr 1fr; gap: 7mm; margin-top: 10px; }
+  .soft.under { font-size: 8.5pt; }
+  #river-note.long { display: none; }
+  .top { font-size: 13pt; }
+  .head { margin-top: 2px; padding-bottom: 3px; }
+  h1 { font-size: 20pt; } h2 { font-size: 11.5pt; }
+  .alert { margin-top: 6px; padding: 4px 8px; }
+  #best { margin: 8px 0 12px; } #when { font-size: 15pt; font-weight: 400; } #why { font-size: 10pt; margin-top: 0; max-width: none; }
+  #hours { margin-top: 10px; max-height: 50mm; }
+  main { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 7mm; }
+  td, th { padding: 2px 0 2px 3px; font-size: 8.5pt; }
+  #light td, #light th { font-size: 8pt; }
+  #week td:nth-child(2), #week th:nth-child(2) { text-align: left; padding-left: 10px; white-space: normal; }
+  table, #rivers { margin-top: 4px; } #rivers li { padding: 4px 0; } #rivers .level { font-size: 11pt; }
+  #compass { width: 28mm; margin: 4px 0; }
+  #lines { gap: 8px; }
+  #plan p { border-bottom: 1px solid #666; padding-top: 22px; }
+  footer { margin-top: 10px; padding: 4px 0 0; font-size: 8.5pt; } footer p { margin: 0; }
+  section, li, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><a class="home" href="/">wxr.fm</a><p id="place">Finding your weather…</p></div>
+  <div class="head"><h1>Field page</h1><button class="screen" id="print" type="button" disabled>Print a card to take along</button></div>
+</header>
+<p id="notice" class="alert" role="status" hidden></p>
+<div id="alerts"></div>
+
+<div id="all" hidden>
+<section id="best">
+  <p class="soft">Best hours to be out, in the next two days</p>
+  <p id="when"></p>
+  <p id="why"></p>
+  <svg class="chart" id="hours" role="img"></svg>
+  <p class="soft under" id="hours-key">Shaded hours are dark. Arrows point the way the wind blows. The box marks the best hours, picked for light, dry, calm and mild.</p>
+</section>
+<main>
+  <section>
+    <h2>Light</h2>
+    <p class="soft screen" id="light-now"></p>
+    <table id="light"></table>
+    <p class="soft under screen">You can see without a lamp from first light to last light, if the sky is clear and nothing blocks the horizon. Mountains and trees make days shorter.</p>
+    <p class="soft under" id="moon"></p>
+  </section>
+  <section>
+    <h2>Rivers nearby</h2>
+    <p class="soft" id="river-note">Asking NOAA…</p>
+    <ul id="rivers"></ul>
+  </section>
+  <div id="lines">
+    <section>
+      <h2>Compass</h2>
+      <svg class="chart" id="compass" role="img"></svg>
+      <p id="dec"></p>
+      <p class="soft under" id="dec-how"></p>
+    </section>
+    <section id="radio" hidden>
+      <h2>Weather radio</h2>
+      <p id="radio-text"></p>
+    </section>
+  </div>
+</main>
+<div class="paper" id="back"><section id="week-part"><h2>Forecast</h2><table id="week"></table></section>
+<section id="plan"><h2>Trip plan: leave a copy with someone</h2><p>Where:</p><p>Who is going:</p><p>Back by:</p><p>If not, call:</p></section></div>
+</div>
+<footer>
+  <a class="screen home" href="/">Weather and radar</a>
+  <a class="screen" id="space" href="/space">Aurora and space weather</a>
+  <a class="screen" href="/privacy">Privacy</a>
+  <p id="source"></p>
+</footer>
+
+<script type="module">
+/*
+ * wxr.fm/field, or /{place}/field for one place, like /boise-id/field. The sums and charts are in
+ * field.js. The printed card is this same page with the @media print styles above.
+ * Lost signal? What's on screen stays, with a note saying how old it is.
+ */
+import { dayTime, format, loadNow, placeOnPath } from '/page.js';
+import * as Field from '/field.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const val = (f) => (f && f.value != null ? f.value : null);
+const named = placeOnPath('field');
+const HOUR = 36e5;
+let d = null, tz, week, rivers = null, riversFailed = false, riversAgain, asked = 0;
+
+const clock = (t) => format(t, tz, { hour: 'numeric', minute: '2-digit' });
+const table = (id, head, rows) => $(id).replaceChildren(...[head, ...rows].map((cells, i) => { const tr = el('tr'); tr.append(...cells.map((c) => el(i ? 'td' : 'th', c))); return tr; }));
+const range = ([a, b]) => (a === b ? `${a}°` : `${a}° to ${b}°`);
+
+function renderAlerts() {
+  $('alerts').replaceChildren(...d.alerts.filter((a) => !a.expires || Date.parse(a.expires) > Date.now()).map((a) => {
+    const box = el('details', null, 'alert'), sum = el('summary');
+    sum.append(el('b', a.event), ` ${a.expires ? `until ${dayTime(a.expires, tz)}` : 'in effect now'}`);
+    box.append(sum, el('div', [a.description, a.instruction].filter(Boolean).join('\n\n') || a.headline || ''));
+    return box;
+  }));
+}
+
+function renderBest() {
+  const now = Date.now(), hours = Field.readHours(d.hourly).filter((h) => h.end > now);
+  $('hours').toggleAttribute('hidden', hours.length < 3);
+  $('hours-key').hidden = hours.length < 3;
+  if (hours.length < 3) { $('when').textContent = 'No hourly forecast right now'; $('why').textContent = 'NWS didn’t send one. The page will ask again soon.'; return; }
+  const best = Field.bestWindow(hours, now, week);
+  Field.drawHours($('hours'), hours, { tz, week, window: best, now });
+  if (!best) { $('when').textContent = 'No daylight stretch of 3 hours'; $('why').textContent = 'You’ll need a lamp for any longer outing in the next two days.'; return; }
+  const day = format(best.start, tz, { weekday: 'long' }), hour = (t) => format(t, tz, { hour: 'numeric' });
+  $('when').textContent = `${day}, ${hour(best.start)} to ${hour(best.end)}`;
+  const but = { rain: 'rain or snow is likely', cold: 'it will be cold', heat: 'it will be hot', wind: 'it will be windy', thunderstorms: 'thunderstorms are possible' }[best.because];
+  const lead = { good: 'Good conditions', fair: 'Fair conditions', poor: 'The best of a bad stretch' }[best.verdict];
+  const feels = Math.abs(best.feels[0] - best.f[0]) >= 3 || Math.abs(best.feels[1] - best.f[1]) >= 3 ? `, feeling like ${range(best.feels)}` : '';
+  $('why').textContent = `${lead}${but ? `${best.verdict === 'poor' ? ': ' : ', but '}${but}` : ''}. ${range(best.f)}${feels}, ${best.rain}% chance of rain or snow, ${best.mph < 1 ? 'no wind' : `wind up to ${best.mph} mph${best.from == null ? '' : ` from the ${Field.point(best.from)}`}`}.`;
+}
+
+function renderLight() {
+  const now = Date.now(), t = week[0], left = (ms) => { const m = Math.round(ms / 60e3); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  $('light-now').textContent = t.last == null ? (t.light ? 'It doesn’t get dark tonight.' : 'It doesn’t get light today.')
+    : now < t.first ? `First light in ${left(t.first - now)}.` : now < t.last ? `${left(t.last - now)} of light left today.` : `Dark until ${clock(week[1].first ?? week[1].noon)}.`;
+  const cell = (x, w) => (x == null ? (w.up ? 'Up all day' : 'Down all day') : clock(x));
+  const edge = (x, w) => (x == null ? (w.light ? 'All night' : 'None') : clock(x));
+  table('light', ['', 'First light', 'Sunrise', 'Sunset', 'Last light'], week.map((w) => [`${format(w.noon, tz, { weekday: 'short' })} ${Number(w.date.slice(8))}`, edge(w.first, w), cell(w.rise, w), cell(w.set, w), edge(w.last, w)]));
+  $('moon').textContent = `${Field.moon(now)}.`;
+}
+
+function renderRivers() {
+  const g = rivers ? rivers.gauges : [];
+  $('river-note').textContent = g.length ? 'The nearest gauges. Height is on each gauge’s own scale, so compare it only with its flood level or an earlier reading. It doesn’t tell you if the water is safe.'
+    : rivers ? 'No working river gauges within about 30 miles.' : riversFailed ? 'NOAA’s river gauges aren’t answering right now.' : 'Asking NOAA…';
+  const FLOOD = { none: 'Below flood level', low: 'Unusually low', action: 'Close to flooding', minor: 'Minor flooding', moderate: 'Moderate flooding', major: 'Major flooding' };
+  $('river-note').classList.toggle('long', g.length > 0); // left off the card
+  const k = Math.PI / 180;
+  $('rivers').replaceChildren(...g.map((r) => {
+    const li = el('li'), ft = val(r.stage) == null ? null : val(r.stage) / .3048, cfs = val(r.flow) == null ? null : val(r.flow) / .028316846592;
+    const flow = (x) => (x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString('en-US'));
+    const miles = val(r.distance) / 1609.344, bearing = Math.atan2((r.lon - d.location.lon) * Math.cos(d.location.lat * k), r.lat - d.location.lat) / k;
+    const name = el('a', r.name); name.href = `https://water.noaa.gov/gauges/${encodeURIComponent(r.id.toLowerCase())}`; name.rel = 'noreferrer';
+    li.append(name, el('br'), el('span', [ft != null && `${ft.toFixed(1)} ft`, cfs != null && `${flow(cfs)} cfs`].filter(Boolean).join(', '), 'level'));
+    if (r.flood) li.append(' ', el('span', FLOOD[r.flood], ['action', 'minor', 'moderate', 'major'].includes(r.flood) ? 'high' : 'soft'));
+    const peak = r.forecast && val(r.forecast.stage) != null && ft != null ? val(r.forecast.stage) / .3048 : null;
+    const more = [`${miles < 1 ? 'Under 1 mile' : `${Math.round(miles)} ${Math.round(miles) === 1 ? 'mile' : 'miles'}`}${miles < 1 ? '' : ` ${Field.point(bearing)}`}, measured ${Date.now() - Date.parse(r.time) > 20 * HOUR ? dayTime(r.time, tz) : clock(r.time)}`];
+    if (peak != null) more.push(peak > ft + .2 ? `Forecast to reach ${peak.toFixed(1)} ft ${format(r.forecast.time, tz, { weekday: 'long', month: 'short', day: 'numeric' })}` : 'No rise forecast');
+    for (const line of more) li.append(el('br'), el('span', line, 'soft'));
+    return li;
+  }));
+}
+
+function renderCompass() {
+  const dec = Field.declination(d.location.lat, d.location.lon, Date.now()), size = Math.abs(dec).toFixed(1), west = dec < 0;
+  Field.drawCompass($('compass'), dec);
+  $('dec').textContent = size === '0.0' ? 'A compass here points to true north.' : `A compass here points ${size}° ${west ? 'west' : 'east'} of true north.`;
+  $('dec-how').textContent = size === '0.0' ? '' : `Compass to map: ${west ? 'subtract' : 'add'} ${size}°. Map to compass: ${west ? 'add' : 'subtract'} ${size}°. If your compass can be set for declination, set ${size}° ${west ? 'W' : 'E'} and skip the sums.`;
+}
+
+function render() {
+  week = Field.lightWeek(Date.now(), tz, d.location.lat, d.location.lon);
+  $('all').hidden = false;
+  $('print').disabled = false;
+  $('place').textContent = d.location.name || 'Your area';
+  document.title = `Field page for ${(d.location.name || 'your area').replace(/^Near /, '')} · wxr.fm`;
+  if (named) { for (const a of document.querySelectorAll('.home')) a.href = `/${encodeURIComponent(named)}`; $('space').href = `/${encodeURIComponent(named)}/space`; }
+  document.documentElement.dataset.sky = Field.isLight(Date.now(), week) ? 'day' : 'night';
+  renderAlerts(); renderBest(); renderLight(); renderRivers(); renderCompass();
+  const r = d.radio, hz = r && val(r.frequency);
+  $('radio').hidden = !hz;
+  if (hz) $('radio-text').textContent = `${(hz / 1e6).toFixed(3)} MHz${r.site ? `, from ${r.site}` : ''}${r.sameCode ? `. SAME code ${r.sameCode}` : ''}`;
+  $('week-part').hidden = !d.daily.length;
+  table('week', ['', 'Forecast', 'Temp', 'Rain or snow'], d.daily.slice(0, 9).map((p) => [p.name || format(p.start, tz, { weekday: 'long' }), p.summary, val(p.temperature) == null ? '' : `${Math.round(Field.toF(val(p.temperature)))}°`, `${val(p.precipChance) ?? 0}%`]));
+  $('source').textContent = `Weather for ${d.location.lat.toFixed(3)}, ${d.location.lon.toFixed(3)} from the National Weather Service, ${format(d.generated, tz, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}. Rivers and compass data from NOAA. Conditions change, so check again before you go.`;
+}
+
+async function load() {
+  asked = Date.now();
+  try {
+    d = await loadNow(named);
+    tz = d.location.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    $('notice').hidden = true;
+  } catch (err) {
+    $('notice').hidden = false;
+    $('notice').textContent = d ? `Couldn't update. This is from ${dayTime(d.generated, tz)}.` : err.code === 'outside_coverage' ? 'wxr.fm covers only the US for now.' : err.code ? err.message : "Couldn't reach wxr.fm. Check your connection.";
+    if (!d) $('place').textContent = '';
+    return;
+  }
+  render();
+  loadRivers();
+}
+
+async function loadRivers() {
+  clearTimeout(riversAgain);
+  try {
+    const res = await fetch(`/api/v1/rivers?place=${encodeURIComponent(d.location.path.slice(1))}`);
+    if (!res.ok) throw new Error(res.status);
+    rivers = await res.json();
+  } catch { riversFailed = true; riversAgain = setTimeout(loadRivers, 90e3); if (rivers && Date.now() - Date.parse(rivers.generated) > 6 * HOUR) rivers = null; }
+  renderRivers();
+}
+
+$('print').onclick = () => print();
+let sized;
+addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (d && !matchMedia('print').matches) renderBest(); }, 100); });
+const due = () => { if (!document.hidden && Date.now() - asked >= (d ? 600e3 : 60e3)) load(); else if (d && !document.hidden) renderLight(); };
+document.addEventListener('visibilitychange', due);
+setInterval(due, 30e3);
+load();
+</script>
+</body>
+</html>

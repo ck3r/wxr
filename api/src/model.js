@@ -109,6 +109,7 @@ export const UNITS = Object.freeze({
 	percent: '%',
 	bearing: 'deg',
 	frequency: 'Hz',
+	flow: 'm3/s',
 });
 
 /** @returns {Field} */

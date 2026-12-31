@@ -131,6 +131,7 @@ button:disabled { opacity: .55; cursor: default; }
 :root[data-sky="day"] .alert.severe { color: #fff; }
 .tuner:empty { display: none; }
 #wx dl { margin-top: 26px; }
+#field-line { margin-top: 14px; } #field-line a { color: inherit; }
 footer { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 44px; padding: 16px 0 24px; border-top: 1px solid var(--line); font-size: 15px; }
 footer p { margin-left: auto; color: var(--soft); }
 footer a { color: inherit; }
@@ -163,6 +164,7 @@ footer a { color: inherit; }
     <div id="alerts"></div>
     <svg class="chart" id="hours" viewBox="0 0 360 132" role="img" aria-label="Next 24 hours"></svg>
     <table id="days"></table>
+    <p id="field-line"><a id="field-more" href="/field">Going outside? See the field page</a></p>
     <dl id="more"></dl>
   </div></section>
 
@@ -264,6 +266,7 @@ footer a { color: inherit; }
     $('mine').hidden = false;
     $('mine').replaceChildren(...parts);
     $('terminal').href = `/terminal${query()}`;
+    for (const page of ['field', 'space']) $(`${page}-more`).href = home || !l.path ? `/${page}` : `${l.path}/${page}`;
   }
 
   // --- Find a place -------------------------------------------------------------------------
@@ -644,8 +647,6 @@ footer a { color: inherit; }
     $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d.location });
     const flare = space.flare && `${space.flare.class}, ${dayTime(space.flare.time)}`;
     $('space-list').replaceChildren(...[['Aurora tonight', Space.auroraTonight(space, d)], ['Last solar flare', flare]].filter(([, b]) => b).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
-    const home = location.pathname === '/' && !location.search;
-    $('space-more').href = home || !d.location.path ? '/space' : `${d.location.path}/space`;
   }
 
   // --- Favicon and scrolling title ------------------------------------------------------

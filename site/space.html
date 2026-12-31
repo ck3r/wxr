@@ -108,6 +108,7 @@ footer p { margin-left: auto; color: var(--soft); }
  * place saved in this browser, or else IP location, like the home page. Charts are in space.js.
  * Without a place (outside the US, or the weather is down), the page shows the planet only.
  */
+import { dayTime, format, loadNow, placeOnPath } from '/page.js';
 import * as Space from '/space.js';
 
 const EVERY = 5 * 60e3, STALE = 2 * 3600e3;
@@ -118,10 +119,7 @@ const part = (id, text) => { $(id).hidden = !text; $(id).textContent = text || '
 let d = null, space = null, aurora = null, land = null, xrays = null;
 let tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-const named = decodeURIComponent(location.pathname).replace(/\/?space\/?$/, '').slice(1);
-function saved() {
-  try { const s = JSON.parse(localStorage.getItem('wxr.place')); return s && /^\/[^/]+$/.test(s.path) ? s.path.slice(1) : ''; } catch { return ''; }
-}
+const named = placeOnPath('space');
 
 function renderWords() {
   $('place').textContent = d ? d.location.name || 'Your area' : '';
@@ -142,7 +140,7 @@ function renderWords() {
   $('lead').textContent = parts.filter(Boolean).join(' ');
   $('lead').classList.toggle('strong', strong);
   $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d && d.location });
-  part('flare', space.flare && `Last flare: ${space.flare.class}, ${Space.dayTime(space.flare.time, tz)}`);
+  part('flare', space.flare && `Last flare: ${space.flare.class}, ${dayTime(space.flare.time, tz)}`);
   const flux = space.solarFlux && space.solarFlux.value;
   part('flux', flux && `Solar flux ${Math.round(flux)}, ${flux < 90 ? 'low' : flux < 150 ? 'moderate' : 'high'}. More means better long-distance shortwave.`);
 }
@@ -152,7 +150,7 @@ function renderGlobe() {
   Space.drawGlobe($('globe'), { land, aurora, kp, place: d && d.location });
   $('reach').hidden = kp == null;
   const view = 'Looking down on the north, with the night side darker. Each dot of land is an airport.';
-  $('globe-note').textContent = aurora ? `NOAA's estimate for ${Space.format(aurora.time, tz, { hour: 'numeric', minute: '2-digit' })}. ${view}` : `NOAA's aurora map isn't available right now. ${view}`;
+  $('globe-note').textContent = aurora ? `NOAA's estimate for ${format(aurora.time, tz, { hour: 'numeric', minute: '2-digit' })}. ${view}` : `NOAA's aurora map isn't available right now. ${view}`;
   $('globe').setAttribute('aria-label', `Globe seen from above the north.${aurora ? ' Aurora forms a ring around the magnetic pole.' : ''}${d ? ` ${d.location.name || 'Your area'} is marked.` : ''}`);
 }
 
@@ -163,11 +161,6 @@ function renderXrays() {
   $('xray-note').textContent = ok ? 'The last 6 hours. A spike is a solar flare. From M up, it can black out shortwave on the daylight side of Earth.' : "NOAA's X-ray readings aren't available right now.";
 }
 
-async function loadPlace() {
-  const from = async (q) => { d = await json(`/api/v1/now${q ? `?place=${encodeURIComponent(q)}` : ''}`); tz = d.location.timezone || tz; };
-  try { await from(named || saved()); } catch { if (!named && saved()) await from('').catch(() => {}); }
-}
-
 let asked = 0;
 async function load() {
   asked = Date.now();
@@ -175,7 +168,7 @@ async function load() {
   const get = (url, keep) => json(url).then(keep, () => {});
   $('sun').src = `/api/v1/space/sun.jpg?${Math.floor(asked / (2 * EVERY))}`; // a new address every 10 minutes
   await Promise.all([
-    loadPlace(),
+    loadNow(named).then((b) => { d = b; tz = d.location.timezone || tz; }, () => {}),
     get('/api/v1/space', (b) => { space = b; }),
     get('/api/v1/space/aurora.json', (b) => { aurora = Space.readAurora(b); }),
     get('/api/v1/space/xrays.json', (b) => { xrays = Space.readXrays(b); }),

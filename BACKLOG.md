@@ -83,7 +83,7 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 | B-5 | `/station`, `/privacy` and the 404 page in the same style | S | page metadata, icon and social image are done |
 | ~~B-6~~ | ~~**Find a place** without typing coordinates into the address~~ | S | done with P2-3 |
 | ~~B-7~~ | ~~**Space weather** in the fm column: flares, magnetic storms, aurora~~ | M | done, `api/src/space.js`. Kp chart in the fm column; aurora globe, X-rays and the sun at `/space` or `/{place}/space` |
-| B-8 | **Field page** for any place, like `/boise-id/field`: light times, best window in the forecast, magnetic declination, nearest river gauge (USGS), and a printable offline card | M–L | next. Leave out moon-based fishing times and legal hunting hours |
+| ~~B-8~~ | ~~**Field page** for any place, like `/boise-id/field`~~ | M–L | done, `site/field.html`: best hours, light, river gauges (NOAA, which carries USGS's), compass correction, printed card. Left out on purpose: moon-based fishing times and legal hunting hours. **Watch:** NOAA limits river requests per address, and Workers share addresses |
 | B-9 | **More earth science:** quakes on the scope (USGS), rock type and age (Macrostrat), tides, fire and smoke | M | check each source's terms |
 
 ## P1: Stations and radio (the differentiator)

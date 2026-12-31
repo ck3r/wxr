@@ -100,7 +100,8 @@ function finish(body, status, { from, place }, cacheState, now) {
 	return json(body, status, cc, { 'x-wxr-cache': cacheState });
 }
 
-function readCoords(request) {
+/** The place a request is about: ?place=, ?lat=&lon=, or else IP location. Also used by rivers.js. */
+export function readCoords(request) {
 	const q = new URL(request.url).searchParams;
 	const hasLat = q.has('lat');
 	const hasLon = q.has('lon');
