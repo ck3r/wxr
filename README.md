@@ -51,8 +51,41 @@ Endpoints:
 | `/api/health` | `{ status, time }` |
 | `/api/v1/whereami` | IP location from Cloudflare (no key) |
 | `/api/v1/now?lat=&lon=` | Current observation, 48 h hourly, 7-day forecast and active alerts from NWS, in the normalized model (`api/src/model.js`: SI units, every value a `{ value, unit, source, confidence }` field). Omit `lat`/`lon` to use IP location. Cached per geohash-5 cell (~5 km) for 10 min; IP-located responses are `no-store` in the browser. Non-US points get `404 { error: "outside_coverage" }`; an NWS outage gets `502`. If one part fails (e.g. hourly), the rest still returns and `errors` says what's missing. |
+| `POST /api/v1/ingest/{stationKey}` | Stores readings from a weather station. See Stations below. |
 
-`site/index.html` uses `/api/v1/now`. Next up is station ingest (BACKLOG P1-1).
+`site/index.html` uses `/api/v1/now`. Next up is the `/station` page (BACKLOG P1-2).
+
+## Stations
+
+Readings go into a D1 database (`api/migrations/`). There's no way to read them back over the API yet.
+
+First-time setup, in `api/`. Without `--remote`, both commands use the local dev database instead:
+
+```sh
+npm run deploy                    # live only: creates the database and writes its ID to wrangler.jsonc; commit that
+npm run db:migrate -- --remote    # creates the tables; run again whenever migrations/ changes
+npm run station:new -- --remote   # prints a new station's key, once
+```
+
+Send one reading or an array of up to 100, at most 60 requests a minute:
+
+```sh
+curl https://wxr.fm/api/v1/ingest/$KEY -d '{"temperature": 21.5, "humidity": 48, "pressure": 100900}'
+```
+
+- **Fields**, all optional: `temperature` °C, `humidity` %, `pressure` Pa, `windSpeed` and `windGust` m/s, `windDirection` °,
+  `rainTotal` mm since the sensor last reset, `light` lx, `uv` index, `battery` 0–1. The full list and limits are in `api/src/readings.js`.
+- `pressure` is as measured at the station, **not** sea-level pressure like the NWS values. Convert before comparing them.
+- `sensor` names the sensor if a station has several (default `main`).
+- `time` is unix seconds, or ISO 8601 with a time zone. Leave it out to use the time the reading arrives.
+- Values out of range are dropped and listed in `problems` in the response, so check that while setting up.
+
+For [rtl_433](https://github.com/merbanan/rtl_433), send its JSON as it is. Each sensor it hears is stored separately, and
+anything that isn't weather is skipped (including tire pressure monitors, which can identify cars):
+
+```sh
+rtl_433 -F json -M time:unix | while read -r line; do curl -s "https://wxr.fm/api/v1/ingest/$KEY" -d "$line"; echo; done
+```
 
 ## Privacy rules
 
@@ -61,6 +94,7 @@ Endpoints:
 - No third-party requests from the site. The CSP in `site/_headers` blocks them.
 - No per-request logs (`invocation_logs: false` in `api/wrangler.jsonc`), because URLs contain coordinates. Pass errors through `redactCoords()` before logging them.
 - Responses based on IP location are never publicly cacheable (`api/src/now.js`).
+- Station keys are stored only as hashes, and never logged. We store no location or IP address for a station.
 
 ## Deploy
 

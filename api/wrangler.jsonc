@@ -22,6 +22,13 @@
 		"run_worker_first": ["/api/*"]
 	},
 
+	// Stations and their readings. The schema is in migrations/. The first deploy creates the
+	// database and writes its database_id here; commit that change.
+	"d1_databases": [{ "binding": "DB", "database_name": "wxr-db" }],
+
+	// Per station, per minute. Together with the 100-reading batch limit in src/ingest.js.
+	"ratelimits": [{ "name": "INGEST_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+
 	// Secret (optional, never in this file): NWS_CONTACT, an email or URL that goes in the
 	// User-Agent we send to NWS. Set it with `wrangler secret put NWS_CONTACT` or in .dev.vars.
 

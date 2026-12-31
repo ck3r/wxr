@@ -6,6 +6,8 @@
 		"dev": "wrangler dev",
 		"start": "wrangler dev",
 		"deploy": "wrangler deploy",
+		"station:new": "node scripts/new-station.mjs",
+		"db:migrate": "wrangler d1 migrations apply DB",
 		"test": "vitest run",
 		"test:watch": "vitest"
 	},

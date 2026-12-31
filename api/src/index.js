@@ -6,6 +6,7 @@
  * Paths that match no file land here too: location URLs get the app, the rest get a 404.
  */
 
+import { handleIngest } from './ingest.js';
 import { handleNow } from './now.js';
 import { redactCoords } from './privacy.js';
 
@@ -15,7 +16,10 @@ const json = (body, init = {}) =>
 		headers: { 'cache-control': 'no-store', ...init.headers },
 	});
 
-/** Route table for /api/*. Handlers get (request, env, ctx). */
+/** Stations POST here; the rest of the path is their key. */
+const INGEST = '/api/v1/ingest/';
+
+/** Route table for GET /api/*. Handlers get (request, env, ctx). */
 const routes = {
 	'/api/health': () => json({ status: 'ok', time: new Date().toISOString() }),
 
@@ -68,10 +72,13 @@ export default {
 		const { pathname } = new URL(request.url);
 
 		if (pathname.startsWith('/api/')) {
-			const handler = routes[pathname.replace(/\/+$/, '')];
+			const path = pathname.replace(/\/+$/, '');
+			const isIngest = path.startsWith(INGEST);
+			const handler = isIngest ? () => handleIngest(request, env, path.slice(INGEST.length)) : routes[path];
 			if (!handler) return json({ error: 'not_found', path: pathname }, { status: 404 });
-			if (request.method !== 'GET' && request.method !== 'HEAD') {
-				return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
+			const allow = isIngest ? ['POST'] : ['GET', 'HEAD'];
+			if (!allow.includes(request.method)) {
+				return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: allow.join(', ') } });
 			}
 			try {
 				return await handler(request, env, ctx);

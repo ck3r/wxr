@@ -1,4 +1,4 @@
-import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -6,8 +6,13 @@ export default defineConfig({
 		projects: [
 			{
 				// API code, run inside the Workers runtime. Requests here skip the static files.
-				plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
-				test: { name: 'api', include: ['test/now.spec.js'] },
+				plugins: [
+					cloudflareTest(async () => ({
+						wrangler: { configPath: './wrangler.jsonc' },
+						miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') } },
+					})),
+				],
+				test: { name: 'api', include: ['test/now.spec.js', 'test/ingest.spec.js'] },
 			},
 			{
 				// The whole Worker as deployed, static files and routing included.
