@@ -11,7 +11,7 @@ import { handleNow } from './now.js';
 import { findPlace, handlePlaces } from './places.js';
 import { redactCoords } from './privacy.js';
 import { handleRadar } from './radar.js';
-import { handleSpace } from './space.js';
+import { handleSpace, handleSpaceFile } from './space.js';
 import { handleStation } from './station.js';
 
 const json = (body, init = {}) =>
@@ -25,6 +25,9 @@ const INGEST = '/api/v1/ingest/';
 
 /** Radar frames; the rest of the path is a geohash and maybe a time. */
 const RADAR = '/api/v1/radar/';
+
+/** Space weather files for the charts on /space. */
+const SPACE = '/api/v1/space/';
 
 /** Route table for GET /api/*. Handlers get (request, env, ctx). */
 const routes = {
@@ -71,6 +74,14 @@ export function isLocationPath(pathname) {
 	}
 }
 
+/** Pages that can be about one place, at /{place}/{page}, like /boise-id/space. */
+const PLACE_PAGES = ['space'];
+function pageFor(pathname) {
+	const [, place, page] = pathname.match(/^(\/.+)\/([a-z]+)\/?$/) ?? [];
+	if (PLACE_PAGES.includes(page) && isLocationPath(place)) return `/${page}`;
+	return isLocationPath(pathname) ? '/' : null;
+}
+
 async function notFoundPage(request, env) {
 	const page = await env.ASSETS.fetch(new URL('/404', request.url));
 	const headers = new Headers(page.headers);
@@ -86,7 +97,7 @@ export default {
 		if (pathname.startsWith('/api/')) {
 			const path = pathname.replace(/\/+$/, '');
 			const isIngest = path.startsWith(INGEST);
-			const handler = isIngest ? () => handleIngest(request, env, path.slice(INGEST.length)) : path.startsWith(RADAR) ? () => handleRadar(request, env, ctx, path.slice(RADAR.length)) : routes[path];
+			const handler = isIngest ? () => handleIngest(request, env, path.slice(INGEST.length)) : path.startsWith(RADAR) ? () => handleRadar(request, env, ctx, path.slice(RADAR.length)) : path.startsWith(SPACE) ? () => handleSpaceFile(request, env, ctx, path.slice(SPACE.length)) : routes[path];
 			if (!handler) return json({ error: 'not_found', path: pathname }, { status: 404 });
 			const allow = isIngest ? ['POST'] : ['GET', 'HEAD'];
 			if (!allow.includes(request.method)) {
@@ -100,7 +111,8 @@ export default {
 			}
 		}
 
-		if (isLocationPath(pathname)) return env.ASSETS.fetch(new Request(new URL('/', request.url), request));
+		const page = pageFor(pathname);
+		if (page) return env.ASSETS.fetch(new Request(new URL(page, request.url), request));
 
 		// Normally the asset layer has already served any real file. Check anyway, so a request
 		// that reaches the Worker directly gets the page instead of a 404.

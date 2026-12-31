@@ -4,6 +4,8 @@
  *   src/data/places.txt    key|name|state|lat|lon|population   cities, sorted by key
  *   src/data/airports.txt  code|name|city|state|lat|lon        by IATA, ICAO and FAA code
  *   src/data/zips.txt      zip|nearby city|lat|lon   (a guess: the Census doesn't say which city a ZIP is in)
+ *   ../site/land.json      [lat, lon, lat, lon, ...]        one airport per ~120 km square north of
+ *                                                           22°N, to draw land on the /space globe
  *
  * Run once a year or so: node scripts/update-places.mjs [folder with the downloads]
  * Sources, all public domain: US Census Bureau (Gazetteer, population estimates) and
@@ -186,6 +188,19 @@ for (const r of table(airportText, csv)) {
 }
 if (airports.size < 3000) throw new Error('the airport list looks wrong; has its format changed?');
 save('airports.txt', [...airports].sort(([a], [b]) => (a < b ? -1 : 1)).map(([code, a]) => `${code}|${a.line}`));
+
+// --- Land ------------------------------------------------------------------------------
+
+const land = new Map();
+for (const r of table(airportText, csv)) {
+	const [lat, lon] = [Number(r.latitude_deg), Number(r.longitude_deg)];
+	if (!/^(large|medium|small)_airport$/.test(r.type) || !(lat >= 22)) continue;
+	const k = `${Math.round(lat / 1.1)},${Math.round((lon * Math.cos((lat * Math.PI) / 180)) / 1.1)}`;
+	if (!land.has(k)) land.set(k, [Number(lat.toFixed(1)), Number(lon.toFixed(1))]);
+}
+if (land.size < 3000) throw new Error('too few airports to draw land with; has the format changed?');
+writeFileSync(new URL('../../site/land.json', import.meta.url), JSON.stringify([...land.values()].flat()));
+console.log(`land.json: ${land.size}`);
 
 function save(file, lines) {
 	// Lines are searched by binary chop, so each file starts and ends with a line break.

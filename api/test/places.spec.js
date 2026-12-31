@@ -64,6 +64,7 @@ describe('searchPlaces', () => {
 		expect(names('springfield, il')[0]).toBe('Springfield, IL');
 		expect(names('clt')[0]).toBe('Charlotte, NC (CLT)');
 		expect(names('99501')).toEqual(['Near Anchorage, AK 99501']);
+		expect(names('96910')).toEqual(['ZIP code 96910']); // Guam: no city in our list
 	});
 
 	it('gives links that lead back to the same place', () => {

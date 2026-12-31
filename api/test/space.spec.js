@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { handleSpace } from '../src/space.js';
+import { handleSpace, handleSpaceFile } from '../src/space.js';
 
 const NOW = Date.parse('2026-12-31T10:28:00Z');
 const FEEDS = {
 	'/products/noaa-scales.json': { 0: { DateStamp: '2026-12-31', TimeStamp: '10:27:00', R: { Scale: '1' }, S: { Scale: '0' }, G: { Scale: '2' } } },
 	'/json/planetary_k_index_1m.json': [{ time_tag: '2026-12-31T10:23:00', estimated_kp: 3 }, { time_tag: '2026-12-31T10:24:00', estimated_kp: 3.33 }],
 	'/products/noaa-planetary-k-index-forecast.json': [
+		{ time_tag: '2026-12-30T06:00:00', kp: 6 },
 		{ time_tag: '2026-12-31T06:00:00', kp: 2.33 },
 		{ time_tag: '2026-12-31T09:00:00', kp: 3 },
 		{ time_tag: '2026-12-31T12:00:00', kp: 4.67 },
@@ -34,7 +35,8 @@ describe('/api/v1/space', () => {
 			generated: '2026-12-31T10:28:00.000Z',
 			scales: { R: 1, S: 0, G: 2 },
 			kp: { value: 3.33, time: '2026-12-31T10:24:00.000Z' },
-			// The step that has ended is dropped; the one we're in stays.
+			// The step we're in counts as forecast. Past steps go back 24 hours.
+			kpPast: [{ start: '2026-12-31T06:00:00.000Z', end: '2026-12-31T09:00:00.000Z', kp: 2.33 }],
 			kpForecast: [
 				{ start: '2026-12-31T09:00:00.000Z', end: '2026-12-31T12:00:00.000Z', kp: 3 },
 				{ start: '2026-12-31T12:00:00.000Z', end: '2026-12-31T15:00:00.000Z', kp: 4.67 },
@@ -63,5 +65,36 @@ describe('/api/v1/space', () => {
 		const res = await run(Object.fromEntries(Object.keys(FEEDS).map((k) => [k, undefined])));
 		expect(res.status).toBe(502);
 		expect(res.headers.get('cache-control')).toBe('no-store');
+	});
+});
+
+describe('/api/v1/space/{file}', () => {
+	const get = (name, up, cache = { match: async () => undefined, put: async () => {} }) =>
+		handleSpaceFile(new Request(`https://wxr.fm/api/v1/space/${name}`), {}, undefined, name, { now: NOW, cache, fetch: async (url) => up(new URL(url).pathname) });
+	const jpeg = (headers) => new Response('photo', { headers: { 'content-type': 'image/jpeg', ...headers } });
+
+	it('passes NOAA files on as they are, and caches them', async () => {
+		let asked, stored;
+		const cache = { match: async () => undefined, put: async (_, res) => void (stored = await new Response(res.body).text()) };
+		const res = await get('sun.jpg', (path) => ((asked = path), jpeg({ 'last-modified': 'Thu, 31 Dec 2026 10:20:00 GMT', 'set-cookie': 'a=1' })), cache);
+		expect(asked).toBe('/images/animations/sdo-hmii/latest.jpg');
+		expect(res.headers.get('content-type')).toBe('image/jpeg');
+		expect(res.headers.get('cache-control')).toBe('public, max-age=600');
+		expect(res.headers.get('set-cookie')).toBeNull();
+		expect([await new Response(res.body).text(), stored]).toEqual(['photo', 'photo']);
+	});
+
+	it.each([
+		['an error', () => new Response('no', { status: 500 })],
+		['the wrong type of file', () => new Response('<html>', { headers: { 'content-type': 'text/html' } })],
+		['an old file', () => jpeg({ 'last-modified': 'Tue, 29 Dec 2026 10:20:00 GMT' })],
+	])('answers 502 for %s', async (_, up) => {
+		const res = await get('sun.jpg', up);
+		expect(res.status).toBe(502);
+		expect(res.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it.each(['', 'nope.json', 'toString', '../scales'])('has no file called "%s"', async (name) => {
+		expect((await get(name, () => { throw new Error('should not ask NOAA'); })).status).toBe(404);
 	});
 });

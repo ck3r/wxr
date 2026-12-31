@@ -24,11 +24,11 @@
 * { box-sizing: border-box; margin: 0; }
 :root {
   --sky: #161d38; --sky-low: #2b3157; --ink: #f1f3fb; --soft: #b3bad8; --line: #ffffff24;
-  --wx: #f1f3fb; --r: #7fe0b0; --fm: #ffb65c; --alert: #ff8a75; --glass: #0b1116;
+  --wx: #f1f3fb; --r: #7fe0b0; --fm: #ffb65c; --alert: #ff8a75; --storm: #ff6b57; --glass: #0b1116;
 }
 :root[data-sky="day"] {
   --sky: #9fc3df; --sky-low: #dbe7ec; --ink: #13233a; --soft: #3a4f69; --line: #13233a2e;
-  --wx: #13233a; --r: #0b5a45; --fm: #873f00; --alert: #a32313;
+  --wx: #13233a; --r: #0b5a45; --fm: #873f00; --alert: #a32313; --storm: #c2185b;
 }
 html { background: var(--sky-low); }
 body {
@@ -97,7 +97,18 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 #same-note { margin-bottom: 26px; }
-#space .strong { color: var(--alert); }
+#space-lead.strong { color: var(--alert); }
+#kp { margin-top: 16px; }
+#kp .chart { margin: 8px 0 6px; }
+#kp .halo { paint-order: stroke; stroke: var(--sky-low); stroke-width: 4px; stroke-linejoin: round; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--soft); }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--fm); }
+.key .full { background: var(--fm); } .key .storm { background: var(--storm); border-color: var(--storm); }
+#kp details { margin-top: 10px; } #kp summary { cursor: pointer; color: var(--soft); }
+#kp summary:focus-visible { outline: 3px solid var(--fm); outline-offset: 2px; }
+#kp th { text-align: left; font-weight: 400; color: var(--soft); padding: 7px 0; } #kp th:last-child { text-align: right; }
+#space-list { margin-bottom: 12px; }
+#space-more { color: inherit; display: inline-block; margin-bottom: 26px; }
 
 /* Loading, missing and secondary text */
 .place .next { font-size: 15px; color: var(--soft); margin-top: 4px; }
@@ -170,7 +181,14 @@ footer a { color: inherit; }
     <div id="space" hidden>
       <h3>Space weather</h3>
       <p class="soft" id="space-lead"></p>
+      <div id="kp">
+        <p>Magnetic activity (Kp)</p>
+        <svg class="chart" id="kp-chart" viewBox="0 0 360 186" role="img"></svg>
+        <p class="key"><span><i class="full"></i>Measured</span><span><i></i>Forecast</span><span><i class="storm"></i>Storm, Kp 5 and up</span></p>
+        <details><summary>Show as a table</summary><table id="kp-table"></table></details>
+      </div>
       <dl id="space-list"></dl>
+      <a id="space-more" href="/space">More space weather</a>
     </div>
     <h3>Also on the air</h3>
     <p class="soft">What you could pick up with a receiver</p>
@@ -603,61 +621,31 @@ footer a { color: inherit; }
   }
 
   // --- Space weather ----------------------------------------------------------------------
-  // NOAA's figures are for the whole planet; this works out what they mean here.
-  let space = null;
+  // The wording and the chart are in space.js, shared with /space. If any of it fails, the
+  // section stays hidden and the rest of the page is unaffected.
+  let space = null, Space;
   async function loadSpace() {
-    try { const res = await fetch('/api/v1/space'); if (res.ok) space = await res.json(); } catch {}
+    try {
+      Space ??= await import('/space.js');
+      const res = await fetch('/api/v1/space');
+      if (res.ok) space = await res.json();
+    } catch {}
     renderSpace(); renderSources();
   }
 
-  // How far south (in magnetic latitude) aurora has been seen at each Kp, 0 to 9. From 5 up
-  // these are set to fit the places NOAA's storm scale names (northern Michigan and Maine at 5,
-  // New York 6, Illinois 7, Alabama 8, Florida 9); below that, roughly where the aurora sits.
-  const AURORA = [67, 65, 63, 61, 59, 55, 53, 48, 42, 37];
-  function magneticLatitude(lat, lon) {
-    const r = Math.PI / 180, [pLat, pLon] = [80.8 * r, -72.8 * r]; // the 2025 geomagnetic pole
-    return Math.asin(Math.sin(lat * r) * Math.sin(pLat) + Math.cos(lat * r) * Math.cos(pLat) * Math.cos(lon * r - pLon)) / r;
-  }
-  function aurora() {
-    const dark = d.hourly.slice(0, 24).filter((h) => !h.isDaytime);
-    if (!dark.length || !space.kpForecast.length) return null;
-    const peak = Math.max(...space.kpForecast.filter((k) => dark.some((h) => Date.parse(h.start) < Date.parse(k.end) && Date.parse(h.end) > Date.parse(k.start))).map((k) => k.kp));
-    if (!Number.isFinite(peak)) return null;
-    const need = AURORA.findIndex((m) => m <= magneticLatitude(d.location.lat, d.location.lon));
-    if (need < 0) return 'Too far south';
-    const kp = Math.min(9, Math.round(peak));
-    return kp >= need ? 'Possible to the north, if skies are clear and dark' : `Not expected: Kp ${kp} forecast, needs about ${need}`;
-  }
-
   function renderSpace() {
-    const s = space;
     // Hide old figures, but give a missed update or two a chance.
-    const show = d && s && Date.now() - Date.parse(s.generated) < STALE_MS;
+    const show = d && space && Date.now() - Date.parse(space.generated) < STALE_MS;
     $('space').hidden = !show;
     if (!show) return;
-    const STORM = ['', 'Minor', 'Moderate', 'Strong', 'Severe', 'Extreme'];
-    const { R = null, S = null, G = null } = s.scales || {};
-    const day = d.hourly[0] ? d.hourly[0].isDaytime : null;
-    const kp = s.kp && s.kp.value;
-    let lead = '', strong = false;
-    if (s.scales) {
-      if (R > 0 && day !== false) { lead = `A solar flare is weakening shortwave radio in daylight (R${R}, ${STORM[R].toLowerCase()}).`; strong = R >= 3; }
-      else if (G > 0) { lead = `${STORM[G]} magnetic storm (G${G}). Shortwave may fade, most of all on northern paths.`; strong = G >= 3; }
-      else if (R > 0) lead = `A solar flare is weakening shortwave on the daylight side of Earth (R${R}). It's night here.`;
-      else if (S > 0) lead = `Solar radiation storm (S${S}). It affects shortwave near the poles.`;
-      else lead = 'Quiet. Nothing from the sun is disturbing radio right now.';
-    }
-    $('space-lead').textContent = lead;
+    const { text, strong } = Space.headline(space, d.hourly[0] ? d.hourly[0].isDaytime : null);
+    $('space-lead').textContent = text;
     $('space-lead').className = strong ? 'strong' : 'soft';
-
-    const rows = [], add = (name, text) => text && rows.push(el('dt', name), el('dd', text));
-    add('Magnetic activity', kp == null ? null : `Kp ${Math.round(kp)}, ${kp < 3.67 ? 'quiet' : kp < 4.67 ? 'active' : 'storm'}`);
-    const next = s.kpForecast.find((k) => k.kp >= 4.67 && Date.parse(k.start) > Date.now());
-    add('Next storm', next ? `Kp ${Math.round(next.kp)} forecast ${dayTime(next.start)}` : s.kpForecast.length ? 'None forecast for 3 days' : null);
-    add('Aurora tonight', aurora());
-    add('Last solar flare', s.flare && `${s.flare.class}, ${dayTime(s.flare.time)}`);
-    add('Solar flux', s.solarFlux && s.solarFlux.value != null ? `${Math.round(s.solarFlux.value)}, ${s.solarFlux.value < 90 ? 'low' : s.solarFlux.value < 150 ? 'moderate' : 'high'}` : null);
-    $('space-list').replaceChildren(...rows);
+    $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d.location });
+    const flare = space.flare && `${space.flare.class}, ${dayTime(space.flare.time)}`;
+    $('space-list').replaceChildren(...[['Aurora tonight', Space.auroraTonight(space, d)], ['Last solar flare', flare]].filter(([, b]) => b).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+    const home = location.pathname === '/' && !location.search;
+    $('space-more').href = home || !d.location.path ? '/space' : `${d.location.path}/space`;
   }
 
   // --- Favicon and scrolling title ------------------------------------------------------

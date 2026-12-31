@@ -45,7 +45,7 @@ function airport([code, name, town, state, lat, lon]) {
 }
 // "Near", because the city is worked out from distances and can be the one next door.
 function zip([code, label, lat, lon]) {
-	return { name: `Near ${label} ${code}`, detail: 'ZIP code', path: `/${code}`, lat: Number(lat), lon: Number(lon) };
+	return { name: label ? `Near ${label} ${code}` : `ZIP code ${code}`, detail: 'ZIP code', path: `/${code}`, lat: Number(lat), lon: Number(lon) };
 }
 
 /**

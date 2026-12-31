@@ -15,8 +15,8 @@ export default defineConfig({
 				test: { name: 'api', include: ['test/now.spec.js', 'test/ingest.spec.js', 'test/station.spec.js', 'test/radar.spec.js', 'test/places.spec.js', 'test/space.spec.js'] },
 			},
 			{
-				// The whole Worker as deployed, static files and routing included.
-				test: { name: 'site', environment: 'node', include: ['test/index.spec.js'] },
+				// The whole Worker as deployed, static files and routing included, and the pages' shared code.
+				test: { name: 'site', environment: 'node', include: ['test/index.spec.js', 'test/space-page.spec.js'] },
 			},
 		],
 	},

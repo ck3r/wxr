@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space weather and aurora · wxr.fm</title>
+<meta name="description" content="Where the aurora is now, whether you might see it tonight, magnetic storms for the next 3 days, and flares from the sun. From NOAA.">
+<link rel="canonical" href="https://wxr.fm/space">
+<meta name="theme-color" content="#161d38">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wxr.fm">
+<meta property="og:url" content="https://wxr.fm/space">
+<meta property="og:title" content="Space weather and aurora · wxr.fm">
+<meta property="og:description" content="Where the aurora is now, whether you might see it tonight, and what the sun is doing to radio.">
+<meta property="og:image" content="https://wxr.fm/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The name wxr.fm in three parts: wx for weather, r for radar, .fm for radio, above a temperature curve, a radar scope and a tuning dial.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+* { box-sizing: border-box; margin: 0; }
+/* Always the home page's night colors: this page is about the dark. */
+:root { --sky: #161d38; --sky-low: #2b3157; --ink: #f1f3fb; --soft: #b3bad8; --line: #ffffff24; --r: #7fe0b0; --fm: #ffb65c; --storm: #ff6b57; --alert: #ff8a75; }
+html { background: var(--sky-low); }
+body {
+  min-height: 100vh; color: var(--ink); background: linear-gradient(var(--sky), var(--sky-low)) no-repeat;
+  font: 16px/1.45 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; padding: 20px clamp(16px, 3vw, 44px) 0;
+}
+a { color: inherit; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--fm); outline-offset: 2px; }
+.soft { color: var(--soft); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; font-size: 20px; }
+h1 { font-size: clamp(44px, 7vw, 88px); font-weight: 600; letter-spacing: -.035em; line-height: 1; margin-top: 28px; padding-bottom: 12px; border-bottom: 2px solid var(--fm); color: var(--fm); }
+.lead { font-size: 20px; margin: 18px 0 32px; max-width: 46em; min-height: 2.9em; }
+.lead.strong { color: var(--alert); }
+h2 { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 44px clamp(24px, 4vw, 64px); align-items: start; }
+.side { display: grid; gap: 40px; }
+#globe { width: 100%; aspect-ratio: 1; display: block; margin-top: 14px; }
+.chart { display: block; width: 100%; overflow: visible; margin: 14px 0 6px; }
+.chart text { fill: var(--soft); font-size: 14px; }
+.chart .strong { fill: var(--ink); }
+.chart .halo { paint-order: stroke; stroke: var(--sky); stroke-width: 4px; stroke-linejoin: round; }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; color: var(--soft); margin-top: 10px; }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1.5px solid var(--fm); }
+.key .full { background: var(--fm); } .key .storm { background: var(--storm); border-color: var(--storm); }
+.key .ramp { width: 90px; margin: 0 6px; border: 1px solid var(--line); background: linear-gradient(90deg, #7fe0b000, #7fe0b0); }
+.key .dash { width: 20px; height: 0; border: 0; border-top: 2px dashed var(--fm); border-radius: 0; vertical-align: 4px; }
+#sun { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; border-radius: 6px; background: #0b1116; margin: 14px 0 8px; }
+details { margin-top: 10px; } summary { cursor: pointer; color: var(--soft); }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+td, th { text-align: left; font-weight: 400; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); }
+th, td:nth-child(2) { color: var(--soft); }
+td:last-child, th:last-child { text-align: right; padding-right: 0; }
+footer { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 44px; padding: 16px 0 24px; border-top: 1px solid var(--line); font-size: 15px; }
+footer p { margin-left: auto; color: var(--soft); }
+[hidden] { display: none !important; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } footer p { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><a id="home" href="/">wxr.fm</a><p id="place" class="soft"></p></div>
+  <h1>Space weather</h1>
+  <p class="lead" id="lead" role="status">Asking NOAA…</p>
+</header>
+<main>
+  <section>
+    <h2>Aurora right now</h2>
+    <p class="soft" id="globe-note">Loading the map…</p>
+    <canvas id="globe" role="img" aria-label="Globe seen from above the north"></canvas>
+    <p class="key"><span>Fainter<i class="ramp"></i>Brighter</span><span id="reach" hidden><i class="dash"></i>As far south as it might be seen tonight</span></p>
+  </section>
+  <div class="side">
+    <section id="kp" hidden>
+      <h2>Magnetic activity</h2>
+      <p class="soft">The Kp index, 0 to 9. The higher it goes, the farther south aurora reaches.</p>
+      <svg class="chart" id="kp-chart" viewBox="0 0 360 186" role="img"></svg>
+      <p class="key"><span><i class="full"></i>Measured</span><span><i></i>Forecast</span><span><i class="storm"></i>Storm, Kp 5 and up</span></p>
+      <details><summary>Show as a table</summary><table id="kp-table"></table></details>
+    </section>
+    <section>
+      <h2>X-rays from the sun</h2>
+      <p class="soft" id="xray-note">The last 6 hours. A spike is a solar flare. From M up, it can black out shortwave on the daylight side of Earth.</p>
+      <svg class="chart" id="xray" viewBox="0 0 400 210" role="img" aria-label="X-rays from the sun"></svg>
+      <p id="flare" hidden></p>
+    </section>
+    <section id="sun-part" hidden>
+      <h2>The sun today</h2>
+      <p class="soft">Dark spots are sunspots, where most flares start.</p>
+      <img id="sun" alt="The whole face of the sun, photographed in the last few hours">
+      <p id="flux" hidden></p>
+    </section>
+  </div>
+</main>
+<footer>
+  <a id="back" href="/">Weather and radar</a>
+  <a href="/privacy">Privacy</a>
+  <p>From NOAA's Space Weather Prediction Center. Sun photo: NASA's Solar Dynamics Observatory. Updates every 5 minutes.</p>
+</footer>
+
+<script type="module">
+/*
+ * wxr.fm/space, or /{place}/space for one place, like /boise-id/space. The bare address uses the
+ * place saved in this browser, or else IP location, like the home page. Charts are in space.js.
+ * Without a place (outside the US, or the weather is down), the page shows the planet only.
+ */
+import * as Space from '/space.js';
+
+const EVERY = 5 * 60e3, STALE = 2 * 3600e3;
+const $ = (id) => document.getElementById(id);
+const json = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`); return res.json(); };
+const part = (id, text) => { $(id).hidden = !text; $(id).textContent = text || ''; };
+
+let d = null, space = null, aurora = null, land = null, xrays = null;
+let tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const named = decodeURIComponent(location.pathname).replace(/\/?space\/?$/, '').slice(1);
+function saved() {
+  try { const s = JSON.parse(localStorage.getItem('wxr.place')); return s && /^\/[^/]+$/.test(s.path) ? s.path.slice(1) : ''; } catch { return ''; }
+}
+
+function renderWords() {
+  $('place').textContent = d ? d.location.name || 'Your area' : '';
+  if (named) $('home').href = $('back').href = `/${encodeURIComponent(named)}`;
+  if (!space) {
+    $('lead').textContent = "Couldn't get space weather from NOAA. Trying again in a few minutes.";
+    $('lead').classList.remove('strong');
+    $('kp').hidden = $('flare').hidden = $('flux').hidden = true;
+    return;
+  }
+  const { text, strong } = Space.headline(space, d && d.hourly[0] ? d.hourly[0].isDaytime : null);
+  const parts = [text, Space.stormAhead(space, tz)];
+  if (d) {
+    const name = (d.location.name || 'your area').replace(/^Near /, ''), need = Space.kpNeeded(d.location), kp = Space.peakTonight(space, d);
+    if (need < 0) parts.push(`Aurora doesn't reach as far south as ${name}.`);
+    else if (kp != null) parts.push(kp >= need ? `Aurora might be visible from ${name} tonight, if the sky is clear and dark.` : `Aurora isn't expected in ${name} tonight: it takes about Kp ${need}, and the forecast peaks at ${kp}.`);
+  }
+  $('lead').textContent = parts.filter(Boolean).join(' ');
+  $('lead').classList.toggle('strong', strong);
+  $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d && d.location });
+  part('flare', space.flare && `Last flare: ${space.flare.class}, ${Space.dayTime(space.flare.time, tz)}`);
+  const flux = space.solarFlux && space.solarFlux.value;
+  part('flux', flux && `Solar flux ${Math.round(flux)}, ${flux < 90 ? 'low' : flux < 150 ? 'moderate' : 'high'}. More means better long-distance shortwave.`);
+}
+
+function renderGlobe() {
+  const kp = space ? Space.peakTonight(space, d) : null;
+  Space.drawGlobe($('globe'), { land, aurora, kp, place: d && d.location });
+  $('reach').hidden = kp == null;
+  const view = 'Looking down on the north, with the night side darker. Each dot of land is an airport.';
+  $('globe-note').textContent = aurora ? `NOAA's estimate for ${Space.format(aurora.time, tz, { hour: 'numeric', minute: '2-digit' })}. ${view}` : `NOAA's aurora map isn't available right now. ${view}`;
+  $('globe').setAttribute('aria-label', `Globe seen from above the north.${aurora ? ' Aurora forms a ring around the magnetic pole.' : ''}${d ? ` ${d.location.name || 'Your area'} is marked.` : ''}`);
+}
+
+function renderXrays() {
+  const ok = xrays && xrays.length > 1 && Date.now() - xrays.at(-1)[0] < STALE;
+  $('xray').toggleAttribute('hidden', !ok);
+  if (ok) Space.drawXrays($('xray'), xrays, tz);
+  $('xray-note').textContent = ok ? 'The last 6 hours. A spike is a solar flare. From M up, it can black out shortwave on the daylight side of Earth.' : "NOAA's X-ray readings aren't available right now.";
+}
+
+async function loadPlace() {
+  const from = async (q) => { d = await json(`/api/v1/now${q ? `?place=${encodeURIComponent(q)}` : ''}`); tz = d.location.timezone || tz; };
+  try { await from(named || saved()); } catch { if (!named && saved()) await from('').catch(() => {}); }
+}
+
+let asked = 0;
+async function load() {
+  asked = Date.now();
+  // Each part stands alone: one that fails keeps its last good data until that goes stale.
+  const get = (url, keep) => json(url).then(keep, () => {});
+  $('sun').src = `/api/v1/space/sun.jpg?${Math.floor(asked / (2 * EVERY))}`; // a new address every 10 minutes
+  await Promise.all([
+    loadPlace(),
+    get('/api/v1/space', (b) => { space = b; }),
+    get('/api/v1/space/aurora.json', (b) => { aurora = Space.readAurora(b); }),
+    get('/api/v1/space/xrays.json', (b) => { xrays = Space.readXrays(b); }),
+    land || get('/land.json', (b) => { land = b; }),
+  ]);
+  if (space && Date.now() - Date.parse(space.generated) > STALE) space = null;
+  if (aurora && Date.now() - aurora.time > STALE) aurora = null;
+  renderWords(); renderGlobe(); renderXrays();
+}
+
+$('sun').onload = () => { $('sun-part').hidden = false; };
+$('sun').onerror = () => { $('sun-part').hidden = true; };
+addEventListener('resize', renderGlobe);
+const due = () => { if (!document.hidden && Date.now() - asked >= EVERY) load(); };
+document.addEventListener('visibilitychange', due);
+setInterval(due, 30e3);
+load();
+</script>
+</body>
+</html>

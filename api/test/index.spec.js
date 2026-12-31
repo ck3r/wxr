@@ -46,11 +46,17 @@ describe('wxr Worker', () => {
 		expect(await res.text()).toContain('id="scope"');
 	});
 
-	it.each(['/nope', '/charlotte', '/charlotte-zz', '/00000', '/events', '/91,0', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
+	it.each(['/nope', '/charlotte', '/charlotte-zz', '/00000', '/events', '/91,0', '/nope/space', '/boise-id/nope', '/boise-id/privacy', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
 		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(404);
 		expect(res.headers.get('content-type')).toContain('text/html');
 		expect(await res.text()).toContain('No signal here');
+	});
+
+	it.each(['/space', '/boise-id/space', '/28202/space/', '/35.23,-80.84/space'])('serves the space weather page for %s', async (path) => {
+		const res = await server.fetch(`https://wxr.fm${path}`);
+		expect(res.status).toBe(200);
+		expect(await res.text()).toContain('id="globe"');
 	});
 
 	it.each(['/privacy', '/station', '/terminal'])('serves %s', async (path) => {
@@ -59,11 +65,11 @@ describe('wxr Worker', () => {
 	});
 
 	it('loads nothing from third parties', async () => {
-		for (const path of ['/', '/privacy', '/station', '/terminal', '/nope']) {
+		for (const path of ['/', '/privacy', '/station', '/terminal', '/space', '/nope']) {
 			const res = await server.fetch(`https://wxr.fm${path}`);
 			expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
 			// A canonical link names the page's own address; browsers don't fetch it.
-			const html = (await res.text()).replace('<link rel="canonical" href="https://wxr.fm/">', '');
+			const html = (await res.text()).replace(/<link rel="canonical" href="https:\/\/wxr\.fm\/[a-z]*">/, '');
 			expect(html).not.toMatch(/<(?:script|link|img|iframe)[^>]+(?:src|href)=["']?(?:https?:)?\/\//i);
 		}
 	});
