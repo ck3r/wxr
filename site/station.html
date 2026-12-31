@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your station · wxr.fm</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>📡</text></svg>">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body {
+  background: #080c0e;
+  color: #c8d8d0;
+  font: 14px/1.6 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  padding: 24px 16px;
+}
+main { max-width: 760px; margin: 0 auto; }
+.wordmark { color: #4dffa0; font-size: 15px; letter-spacing: 0.08em; text-decoration: none; }
+h1 { font-size: 20px; font-weight: 500; margin: 32px 0 8px; }
+h2 { font-size: 14px; font-weight: 500; color: #4dffa0; margin: 32px 0 4px; }
+p { margin-bottom: 12px; }
+a { color: #4dffa0; }
+.dim { color: #7a9a88; }
+.warn { color: #e8a020; }
+.bad { color: #ff7070; }
+
+label { display: block; margin: 12px 0 4px; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+input[type=text], input[type=password] {
+  width: 100%;
+  padding: 10px;
+  background: #0a1210;
+  color: #e8f5ee;
+  border: 1px solid #2a5c3a;
+  border-radius: 2px;
+  font: inherit;
+}
+input[type=checkbox] { width: 16px; height: 16px; accent-color: #4dffa0; }
+button {
+  padding: 9px 16px;
+  background: #1a4a2e;
+  color: #e8f5ee;
+  border: 1px solid #4dffa0;
+  border-radius: 2px;
+  font: inherit;
+  cursor: pointer;
+}
+button.quiet { margin-bottom: 24px; background: none; border-color: #2a5c3a; color: #7a9a88; }
+:focus-visible { outline: 2px solid #4dffa0; outline-offset: 2px; }
+
+.sensor { border: 1px solid #1a2a22; padding: 16px; margin: 16px 0; }
+.sensor-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.sensor-name { color: #e8f5ee; overflow-wrap: anywhere; }
+.temp { font-size: 44px; font-weight: 300; color: #4dffa0; line-height: 1.2; margin-top: 8px; }
+.old .temp { color: #7a9a88; }
+dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 12px; }
+dt { font-size: 12px; color: #7a9a88; }
+dd { color: #e8f5ee; }
+pre {
+  background: #0a1210;
+  border: 1px solid #1a2a22;
+  padding: 12px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  font: inherit;
+  font-size: 13px;
+}
+</style>
+</head>
+<body>
+<main>
+  <a class="wordmark" href="/">wxr.fm</a>
+  <h1>Your station</h1>
+  <p id="status" role="status" class="dim">Enter your station key to see its latest readings.</p>
+
+  <form id="form">
+    <label for="key">Station key</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="wxr_…" required>
+    <label for="place">Station location, to compare with the National Weather Service (optional)</label>
+    <input id="place" type="text" autocomplete="off" inputmode="text" placeholder="35.23, -80.84">
+    <p class="dim">Left empty, we use the rough area your internet connection suggests.</p>
+    <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
+    <button type="submit">Show my station</button>
+  </form>
+
+  <div id="view" hidden>
+    <div id="sensors"></div>
+    <p id="nws" class="dim"></p>
+    <button id="forget" class="quiet" type="button">Use a different key</button>
+  </div>
+
+  <section id="setup">
+    <h2>Send readings</h2>
+    <p>Station keys are only given out by hand for now. With one, send JSON from anything that can make a web request, such as an ESP32:</p>
+<pre>curl https://wxr.fm/api/v1/ingest/YOUR_KEY \
+  -d '{"temperature": 21.5, "humidity": 48}'</pre>
+    <p>Or pass on the weather sensors an RTL-SDR radio picks up, using <a href="https://github.com/merbanan/rtl_433">rtl_433</a>:</p>
+<pre>rtl_433 -F json -M time:unix | while read -r line; do
+  curl -s https://wxr.fm/api/v1/ingest/YOUR_KEY -d "$line"; echo
+done</pre>
+    <p>Units are °C, %, Pa, m/s and mm. All fields and limits are in the <a href="https://github.com/ck3r/wxr#stations">README</a>. Your key works like a password, so keep it private.</p>
+  </section>
+
+  <p class="dim"><a href="/privacy">Privacy</a></p>
+</main>
+
+<script>
+(() => {
+  const REFRESH_MS = 60 * 1000;
+  const QUIET_MS = 15 * 60 * 1000;      // a station this silent has probably stopped
+  const COMPARE_MS = 2 * 60 * 60 * 1000; // older readings aren't worth comparing
+  const STORE = 'wxr.station';
+  const $ = (id) => document.getElementById(id);
+
+  let key = '';
+  let coords = '';   // query string for /api/v1/now
+  let data = null;
+  let nws = null;
+  let nwsAt = 0;
+  let session = 0;   // goes up when the key changes, so late answers for the old key are dropped
+
+  // --- Saved key (only if asked; storage can be blocked, and the page works without it) ---
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } },
+    set(v) { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch {} },
+    clear() { try { localStorage.removeItem(STORE); } catch {} },
+  };
+
+  /** "35.23, -80.84" → query string, '' when empty, null when it isn't a location. */
+  function parsePlace(text) {
+    if (!text.trim()) return '';
+    const m = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) return null;
+    // Two decimals is about 1 km: plenty for finding the nearest NWS station.
+    return `?lat=${Number(m[1]).toFixed(2)}&lon=${Number(m[2]).toFixed(2)}`;
+  }
+
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const place = parsePlace($('place').value);
+    if (place === null) return status('Write the location as latitude, longitude, like 35.23, -80.84.', 'bad');
+    const entered = $('key').value.trim();
+    if ($('remember').checked) store.set({ key: entered, place: $('place').value.trim() });
+    else store.clear();
+    start(entered, place);
+  });
+
+  $('forget').addEventListener('click', () => {
+    store.clear();
+    session++;
+    key = '';
+    data = nws = null;
+    $('form').reset();
+    show(false);
+    status('Enter your station key to see its latest readings.', 'dim');
+    $('key').focus();
+  });
+
+  function start(newKey, newCoords) {
+    session++;
+    key = newKey;
+    coords = newCoords;
+    data = nws = null;
+    nwsAt = 0;
+    status('Loading…', 'dim');
+    load();
+  }
+
+  async function load() {
+    const mine = session;
+    const nwsDue = Date.now() - nwsAt > 10 * REFRESH_MS;
+    try {
+      const [res, now] = await Promise.all([
+        fetch('/api/v1/station', { headers: { authorization: `Bearer ${key}` } }),
+        nwsDue ? fetch(`/api/v1/now${coords}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : nws,
+      ]);
+      const body = await res.json().catch(() => ({}));
+      if (mine !== session) return;
+      if (res.status === 401) {
+        store.clear();
+        key = '';
+        show(false);
+        return status('That station key isn\'t valid. Check that you copied all of it.', 'bad');
+      }
+      if (!res.ok) throw new Error(body.message);
+      if (nwsDue && now) nwsAt = Date.now();
+      nws = now || nws;
+      data = body;
+      render();
+    } catch (err) {
+      if (mine !== session) return;
+      status(`${err instanceof TypeError || !err.message ? 'Could not reach wxr.fm.' : err.message} ${data ? 'Showing the last readings we got.' : 'Trying again in a minute.'}`, 'bad');
+    }
+  }
+
+  // --- Display ---------------------------------------------------------------------
+  const val = (f) => (f && f.value != null ? f.value : null);
+  const toF = (c) => c * 9 / 5 + 32;
+  const COMPASS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  const ROWS = [
+    ['humidity', 'humidity', (v) => `${v.toFixed(0)}%`],
+    ['windSpeed', 'wind', (v, s) => `${(v * 2.236936).toFixed(0)} mph ${val(s.windDirection) == null ? '' : COMPASS[Math.round(val(s.windDirection) / 22.5) % 16]}`],
+    ['windGust', 'gust', (v) => `${(v * 2.236936).toFixed(0)} mph`],
+    ['pressure', 'station pressure', (v) => `${(v / 100).toFixed(1)} hPa`],
+    ['rainTotal', 'rain since reset', (v) => `${(v / 25.4).toFixed(2)} in`],
+    ['light', 'light', (v) => `${Math.round(v).toLocaleString()} lux`],
+    ['uv', 'UV index', (v) => v.toFixed(1)],
+    ['battery', 'battery', (v) => (v < 0.2 ? 'low' : 'OK')],
+  ];
+
+  function render() {
+    const seen = data.station.lastSeen && Date.parse(data.station.lastSeen);
+    show(true, !data.sensors.length);
+    if (!seen) status('Your key works. Waiting for the first reading; this page checks every minute.', 'warn');
+    else if (Date.now() - seen > QUIET_MS) status(`Quiet. The last reading arrived ${ago(seen)}.`, 'warn');
+    else status(`Reporting. The last reading arrived ${ago(seen)}.`, '');
+
+    $('sensors').replaceChildren(...data.sensors.map(card));
+
+    const o = nws && nws.observation;
+    const compared = val(o && o.temperature) != null && Date.now() - Date.parse(o.time) < COMPARE_MS;
+    $('nws').textContent = compared && data.sensors.length
+      ? `Compared with NWS station ${o.station.id}${o.station.name ? ` (${o.station.name})` : ''}, ${(toF(val(o.temperature))).toFixed(0)}°F at ${clock(o.time)}${coords ? '' : `. We guessed ${nws.location.name || 'your area'} from your internet connection`}.`
+      : data.sensors.length ? 'No recent NWS reading to compare with.' : '';
+  }
+
+  function card(s) {
+    const at = Date.parse(s.time);
+    const c = el('section', `sensor${Date.now() - at > QUIET_MS ? ' old' : ''}`);
+    const head = el('div', 'sensor-head');
+    head.append(el('span', 'sensor-name', s.sensor), el('span', 'dim', ago(at)));
+    c.append(head);
+    const t = val(s.temperature);
+    if (t != null) {
+      c.append(el('div', 'temp', `${toF(t).toFixed(1)}°F`));
+      const diff = compare(t, at);
+      if (diff) c.append(el('div', 'dim', diff));
+    }
+    const list = el('dl');
+    for (const [name, label, fmt] of ROWS) {
+      const v = val(s[name]);
+      if (v == null) continue;
+      const item = el('div');
+      item.append(el('dt', '', label), el('dd', name === 'battery' && v < 0.2 ? 'warn' : '', fmt(v, s)));
+      list.append(item);
+    }
+    if (list.children.length) c.append(list);
+    return c;
+  }
+
+  function compare(t, at) {
+    const o = nws && nws.observation;
+    const official = val(o && o.temperature);
+    if (official == null || Date.now() - at > COMPARE_MS || Date.now() - Date.parse(o.time) > COMPARE_MS) return '';
+    const d = Math.round((t - official) * 9 / 5);
+    return d === 0 ? 'Same as the nearest NWS station' : `${Math.abs(d)}° ${d > 0 ? 'warmer' : 'colder'} than the nearest NWS station`;
+  }
+
+  function show(on, setup = !on) {
+    $('form').hidden = on;
+    $('view').hidden = !on;
+    $('setup').hidden = !setup;
+  }
+  function status(text, cls) {
+    // Only touch it when it changes, so screen readers aren't told the same thing every minute.
+    if ($('status').textContent !== text) $('status').textContent = text;
+    $('status').className = cls;
+  }
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function ago(ms) {
+    const min = Math.floor((Date.now() - ms) / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    if (min < 48 * 60) return `${Math.floor(min / 60)} h ago`;
+    return `${Math.floor(min / 1440)} days ago`;
+  }
+  function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+
+  setInterval(() => key && !document.hidden && load(), REFRESH_MS);
+  document.addEventListener('visibilitychange', () => key && !document.hidden && load());
+
+  const saved = store.get();
+  if (saved.key) {
+    $('key').value = saved.key;
+    $('place').value = saved.place || '';
+    $('remember').checked = true;
+    start(saved.key, parsePlace(saved.place || '') || '');
+  }
+})();
+</script>
+</body>
+</html>

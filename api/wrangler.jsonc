@@ -25,8 +25,11 @@
 	// Stations and their readings. The schema is in migrations/.
 	"d1_databases": [{ "binding": "DB", "database_name": "wxr-db", "database_id": "352c6217-66b4-42fa-9292-87e3e35d9a53" }],
 
-	// Per station, per minute. Together with the 100-reading batch limit in src/ingest.js.
-	"ratelimits": [{ "name": "INGEST_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+	// Per station, per minute. src/ingest.js also limits each request to 100 readings.
+	"ratelimits": [
+		{ "name": "INGEST_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+		{ "name": "STATION_READ_LIMITER", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
+	],
 
 	// Secret (optional, never in this file): NWS_CONTACT, an email or URL that goes in the
 	// User-Agent we send to NWS. Set it with `wrangler secret put NWS_CONTACT` or in .dev.vars.

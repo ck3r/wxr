@@ -53,13 +53,13 @@ describe('wxr Worker', () => {
 		expect(await res.text()).toContain('No signal here');
 	});
 
-	it('serves the privacy page', async () => {
-		const res = await server.fetch('https://wxr.fm/privacy');
+	it.each(['/privacy', '/station'])('serves %s', async (path) => {
+		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(200);
 	});
 
 	it('loads nothing from third parties', async () => {
-		for (const path of ['/', '/privacy', '/nope']) {
+		for (const path of ['/', '/privacy', '/station', '/nope']) {
 			const res = await server.fetch(`https://wxr.fm${path}`);
 			expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
 			const html = await res.text();

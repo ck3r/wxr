@@ -27,7 +27,7 @@ a { color: #4dffa0; }
   <a class="wordmark" href="/">wxr.fm</a>
   <h1>Privacy</h1>
   <p class="date">Last updated 2026-12-30</p>
-  <p>wxr.fm has no accounts, ads or analytics. We set no cookies and save nothing in your browser's storage.</p>
+  <p>wxr.fm has no accounts, ads or analytics. We set no cookies. We save something in your browser only if you ask us to remember your weather station.</p>
 
   <h2>Your location</h2>
   <p>If the URL has no coordinates, we use the approximate, city-level location that Cloudflare derives from your IP address. We never ask your browser for its GPS location.</p>
@@ -36,7 +36,8 @@ a { color: #4dffa0; }
 
   <h2>Weather stations</h2>
   <p>We're testing a way for personal weather stations to send us readings. This applies only if you run a station we gave a key to.</p>
-  <p>We store the readings, their times, the names of the sensors, and a scrambled (hashed) copy of the station's key. We don't store the station's location or IP address. Readings aren't shown publicly, and we keep them until the station is deleted.</p>
+  <p>We store the readings, their times, the names of the sensors, and a scrambled (hashed) copy of the station's key. We don't store the station's location or IP address. Only someone with the station's key can see its readings, and we keep them until the station is deleted.</p>
+  <p>The <a href="/station">station page</a> can remember your key and the location you typed. They're saved in your browser, on that device, until you choose "Use a different key". The location is used to look up the weather to compare with, the same way as coordinates in a URL, and isn't stored with your station.</p>
   <p>A station with a radio receiver may also pick up neighbors' weather sensors. Those are stored under the sensor's model and ID number. Tire pressure sensors are thrown away.</p>
 
   <h2>Who else sees data</h2>

@@ -1,8 +1,9 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { handleIngest, hashKey } from '../src/ingest.js';
+import { handleIngest } from '../src/ingest.js';
 import { parseReading } from '../src/readings.js';
+import { hashKey } from '../src/stations.js';
 
 const KEY = `wxr_${'ab'.repeat(16)}`;
 const OTHER_KEY = `wxr_${'cd'.repeat(16)}`;

@@ -9,6 +9,7 @@
 import { handleIngest } from './ingest.js';
 import { handleNow } from './now.js';
 import { redactCoords } from './privacy.js';
+import { handleStation } from './station.js';
 
 const json = (body, init = {}) =>
 	Response.json(body, {
@@ -40,6 +41,9 @@ const routes = {
 
 	// Current conditions, forecast and alerts for a point (NWS, US only).
 	'/api/v1/now': handleNow,
+
+	// A station's own latest readings, for whoever has its key.
+	'/api/v1/station': handleStation,
 };
 
 /**

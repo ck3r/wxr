@@ -52,12 +52,13 @@ Endpoints:
 | `/api/v1/whereami` | IP location from Cloudflare (no key) |
 | `/api/v1/now?lat=&lon=` | Current observation, 48 h hourly, 7-day forecast and active alerts from NWS, in the normalized model (`api/src/model.js`: SI units, every value a `{ value, unit, source, confidence }` field). Omit `lat`/`lon` to use IP location. Cached per geohash-5 cell (~5 km) for 10 min; IP-located responses are `no-store` in the browser. Non-US points get `404 { error: "outside_coverage" }`; an NWS outage gets `502`. If one part fails (e.g. hourly), the rest still returns and `errors` says what's missing. |
 | `POST /api/v1/ingest/{stationKey}` | Stores readings from a weather station. See Stations below. |
+| `/api/v1/station` | A station's latest reading from each sensor. Needs an `Authorization: Bearer {stationKey}` header. |
 
-`site/index.html` uses `/api/v1/now`. Next up is the `/station` page (BACKLOG P1-2).
+`site/index.html` uses `/api/v1/now`. `site/station.html` (wxr.fm/station) uses both `/api/v1/station` and `/api/v1/now`.
 
 ## Stations
 
-Readings go into a D1 database (`api/migrations/`). There's no way to read them back over the API yet.
+Readings go into a D1 database (`api/migrations/`). See them at wxr.fm/station with the station's key.
 
 Run these in `api/`. Without `--remote`, both use the local dev database instead:
 
@@ -94,6 +95,7 @@ rtl_433 -F json -M time:unix | while read -r line; do curl -s "https://wxr.fm/ap
 - No per-request logs (`invocation_logs: false` in `api/wrangler.jsonc`), because URLs contain coordinates. Pass errors through `redactCoords()` before logging them.
 - Responses based on IP location are never publicly cacheable (`api/src/now.js`).
 - Station keys are stored only as hashes, and never logged. We store no location or IP address for a station.
+- The browser stores a station key only when "Remember on this device" is ticked (`site/station.html`).
 
 ## Deploy
 

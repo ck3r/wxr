@@ -714,6 +714,7 @@ body { background: #080c0e; }
       <div class="ticker">
         <div class="ticker-inner" id="ticker"></div>
       </div>
+      <div class="footer-item"><a href="/station">STATION</a></div>
       <div class="footer-item"><a href="/privacy">PRIVACY</a></div>
     </div>
 
@@ -888,7 +889,7 @@ body { background: #080c0e; }
     if (d.daily[0]) msgs.push([`${d.daily[0].name.toUpperCase()} · ${d.daily[0].summary || ''}`.toUpperCase(), false]);
     if (hpa != null) msgs.push([`PRESSURE ${fmt(hpa)} hPa`, false]);
     if (d.observation && d.observation.station) msgs.push([`OBS ${d.observation.station.id} · ${d.observation.station.name || ''}`.toUpperCase(), false]);
-    msgs.push(['NO PWS PAIRED · STATION SUPPORT COMING SOON', false]);
+    msgs.push(['RUN YOUR OWN WEATHER STATION · WXR.FM/STATION', false]);
     const spans = msgs.map(([text, active]) => el('span', `ticker-msg${active ? ' active' : ''}`, text));
     // Twice, so the -50% scroll loops seamlessly.
     $('ticker').replaceChildren(...spans, ...spans.map((s) => s.cloneNode(true)));

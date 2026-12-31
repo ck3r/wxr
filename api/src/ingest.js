@@ -6,16 +6,15 @@
  * URL but not a header, so never log request URLs (invocation_logs is off in wrangler.jsonc).
  */
 import { FIELDS, parseReading } from './readings.js';
+import { fail, findStation, unknownStation } from './stations.js';
 
 const MAX_BYTES = 64 * 1024;
 const MAX_READINGS = 100;
-const KEY = /^wxr_[0-9a-f]{32}$/;
 
 /** Handles the part of the path after /api/v1/ingest/. */
 export async function handleIngest(request, env, key) {
-	const keyHash = KEY.test(key) ? await hashKey(key) : null;
-	const station = keyHash && (await env.DB.prepare('SELECT id FROM stations WHERE key_hash = ?').bind(keyHash).first());
-	if (!station) return fail(401, 'unknown_station', 'This station key is not valid.');
+	const station = await findStation(env, key);
+	if (!station) return unknownStation();
 
 	const { success } = await env.INGEST_LIMITER.limit({ key: station.id });
 	if (!success) return fail(429, 'rate_limited', 'Too many requests. Send at most 60 a minute, or batch readings in an array.', { 'retry-after': '60' });
@@ -53,14 +52,8 @@ export async function handleIngest(request, env, key) {
 	const status = rejected && !readings.length ? 400 : 200;
 	return Response.json(
 		{ ...(status === 400 && { error: 'no_valid_readings' }), accepted: readings.length, ignored, rejected, problems },
-		{ status, headers: NO_STORE },
+		{ status, headers: { 'cache-control': 'no-store' } },
 	);
-}
-
-/** Station keys are 128 random bits, so a plain hash is enough: there is nothing to guess. */
-export async function hashKey(key) {
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const NAMES = Object.keys(FIELDS);
@@ -90,6 +83,3 @@ async function readText(request, max) {
 	}
 	return text + decoder.decode();
 }
-
-const NO_STORE = { 'cache-control': 'no-store' };
-const fail = (status, error, message, headers = {}) => Response.json({ error, message }, { status, headers: { ...NO_STORE, ...headers } });
