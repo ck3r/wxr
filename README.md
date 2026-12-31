@@ -71,7 +71,7 @@ pushing first would break the live site.
 
 1. `cd api && npx wrangler login && npm run deploy`. Test it on the `*.workers.dev` URL it prints.
 2. Optional: `npx wrangler secret put NWS_CONTACT` with an address you're happy to share with NWS.
-3. In `api/wrangler.jsonc`, uncomment `routes` (wxr.fm + www, and add a comma after the `assets` block) and run `npm run deploy` again. If it complains about existing records, delete the old `A`/`CNAME` records for wxr.fm and www in the Cloudflare DNS tab first.
+3. Run `npm run deploy` with `routes` (wxr.fm + www) set in `api/wrangler.jsonc`, as it is now. If it complains about existing records, delete the old `A`/`CNAME` records for wxr.fm and www in the Cloudflare DNS tab first.
 4. Check https://wxr.fm, https://wxr.fm/api/health, and that https://wxr.fm/nope returns a 404.
 5. In the Cloudflare dashboard, make sure Web Analytics is off for wxr.fm. The privacy page says there are no analytics.
 6. In GitHub Pages settings, remove the custom domain and turn Pages off. Delete `.github/workflows/pages.yml` and `site/CNAME`, then push.

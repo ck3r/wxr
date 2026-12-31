@@ -20,18 +20,16 @@
 		"not_found_handling": "none",
 		// Only these paths hit the Worker first; everything else is a plain static file.
 		"run_worker_first": ["/api/*"]
-	}
+	},
 
 	// Secret (optional, never in this file): NWS_CONTACT, an email or URL that goes in the
 	// User-Agent we send to NWS. Set it with `wrangler secret put NWS_CONTACT` or in .dev.vars.
 
 	/**
-	 * Custom domains: uncomment AFTER wxr.fm is an active zone in your Cloudflare
-	 * account (see README "Cloudflare cutover"). Wrangler then creates the DNS
-	 * records and certificate itself.
+	 * Custom domains. Wrangler creates the DNS records and certificates on deploy.
 	 */
-	// "routes": [
-	// 	{ "pattern": "wxr.fm", "custom_domain": true },
-	// 	{ "pattern": "www.wxr.fm", "custom_domain": true }
-	// ]
+	"routes": [
+		{ "pattern": "wxr.fm", "custom_domain": true },
+		{ "pattern": "www.wxr.fm", "custom_domain": true }
+	]
 }

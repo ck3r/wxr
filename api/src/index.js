@@ -82,6 +82,11 @@ export default {
 		}
 
 		if (isLocationPath(pathname)) return env.ASSETS.fetch(new Request(new URL('/', request.url), request));
+
+		// Normally the asset layer has already served any real file. Check anyway, so a request
+		// that reaches the Worker directly gets the page instead of a 404.
+		const file = await env.ASSETS.fetch(request);
+		if (file.status !== 404) return file;
 		return notFoundPage(request, env);
 	},
 };
