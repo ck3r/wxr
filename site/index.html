@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>wxr.fm</title>
 <link id="favicon" rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🌦️</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -15,7 +13,7 @@ body { background: #080c0e; }
 .terminal {
   background: #080c0e;
   color: #c8d8d0;
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
   min-height: 100vh;
   font-size: 12px;
   line-height: 1.4;
@@ -99,7 +97,7 @@ body { background: #080c0e; }
   font-size: 18px;
   font-weight: 500;
   color: #e8f5ee;
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: system-ui, sans-serif;
   line-height: 1.2;
 }
 
@@ -143,7 +141,7 @@ body { background: #080c0e; }
   color: #4dffa0;
   line-height: 1;
   letter-spacing: -2px;
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
 }
 
 .temp-unit {
@@ -171,7 +169,7 @@ body { background: #080c0e; }
 .sky-desc {
   font-size: 11px;
   color: #6a9a7a;
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: system-ui, sans-serif;
   max-width: 140px;
 }
 
@@ -515,6 +513,7 @@ body { background: #080c0e; }
 }
 
 .footer-item span { color: #4dffa0; }
+.footer-item a { color: #4a6a58; }
 
 .ticker {
   flex: 1;
@@ -572,7 +571,7 @@ body { background: #080c0e; }
   margin-top: 8px;
   font-size: 10px;
   color: #6a9a7a;
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: system-ui, sans-serif;
 }
 
 @media (max-width: 720px) {
@@ -715,6 +714,7 @@ body { background: #080c0e; }
       <div class="ticker">
         <div class="ticker-inner" id="ticker"></div>
       </div>
+      <div class="footer-item"><a href="/privacy">PRIVACY</a></div>
     </div>
 
   </div>
@@ -896,7 +896,7 @@ body { background: #080c0e; }
 
   function showError(body, status) {
     const outside = body && body.error === 'outside_coverage';
-    setStatus('off', outside ? 'NO COVERAGE' : 'OFFLINE');
+    setStatus('off', outside ? 'NO COVERAGE' : status === 400 ? 'BAD LOCATION' : 'OFFLINE');
     $('src-nws').className = 'status-item';
     $('loc-name').textContent = outside ? 'Outside the US' : 'No data';
     if (body && body.location) {

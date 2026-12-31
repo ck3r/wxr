@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy · wxr.fm</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🌦️</text></svg>">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #080c0e;
+  color: #c8d8d0;
+  font: 14px/1.6 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  padding: 24px 16px;
+}
+main { max-width: 640px; margin: 0 auto; }
+.wordmark { color: #4dffa0; font-size: 15px; letter-spacing: 0.08em; text-decoration: none; }
+h1 { font-size: 20px; font-weight: 500; margin: 32px 0 8px; }
+h2 { font-size: 14px; font-weight: 500; color: #4dffa0; margin: 24px 0 4px; }
+p { margin-bottom: 12px; }
+a { color: #4dffa0; }
+.date { color: #7a9a88; }
+</style>
+</head>
+<body>
+<main>
+  <a class="wordmark" href="/">wxr.fm</a>
+  <h1>Privacy</h1>
+  <p class="date">Last updated 2026-12-28</p>
+  <p>wxr.fm has no accounts, ads or analytics. We set no cookies and save nothing in your browser's storage.</p>
+
+  <h2>Your location</h2>
+  <p>If the URL has no coordinates, we use the approximate, city-level location that Cloudflare derives from your IP address. We never ask your browser for its GPS location.</p>
+  <p>If you put coordinates in the URL, they are sent to our server. Anyone you share that URL with can see them too.</p>
+  <p>Either way, we round the location to a grid cell about 5 km wide before looking up the weather. We cache the weather for that cell, not who asked for it.</p>
+
+  <h2>Who else sees data</h2>
+  <p><strong>Cloudflare</strong> hosts the site, so it handles every request, including your IP address and the URL. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+  <p><strong>The US National Weather Service</strong> gets the center of the grid cell from our server. It doesn't get your IP address or your exact coordinates.</p>
+  <p>The page loads nothing from any other company.</p>
+
+  <h2>Logs</h2>
+  <p>We don't keep request logs. When something breaks we log the error, with coordinates removed.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue at <a href="https://github.com/ck3r/wxr/issues">github.com/ck3r/wxr</a>. Issues are public, so leave out anything private.</p>
+</main>
+</body>
+</html>

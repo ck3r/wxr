@@ -2,11 +2,12 @@
  * wxr.fm Worker
  *
  * Requests under /api/* run through here (see run_worker_first in wrangler.jsonc).
- * Every other path is served straight from ../site by Cloudflare's asset layer and
- * never reaches this code, except as a fallback through env.ASSETS.
+ * Files in ../site are served by Cloudflare's asset layer without reaching this code.
+ * Paths that match no file land here too: location URLs get the app, the rest get a 404.
  */
 
 import { handleNow } from './now.js';
+import { redactCoords } from './privacy.js';
 
 const json = (body, init = {}) =>
 	Response.json(body, {
@@ -37,6 +38,31 @@ const routes = {
 	'/api/v1/now': handleNow,
 };
 
+/**
+ * True for paths the front end can turn into a location: /lat,lon.
+ * Keep in step with query() in site/index.html. Anything else must 404, because the
+ * app would quietly show the visitor's IP location instead of the place in the URL.
+ * TODO(P2-3): add geohashes and aliases here once the front end resolves them.
+ */
+export function isLocationPath(pathname) {
+	let path;
+	try {
+		path = decodeURIComponent(pathname);
+	} catch {
+		return false;
+	}
+	const m = path.match(/^\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\/?$/);
+	return Boolean(m) && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180;
+}
+
+async function notFoundPage(request, env) {
+	const page = await env.ASSETS.fetch(new URL('/404', request.url));
+	const headers = new Headers(page.headers);
+	headers.set('cache-control', 'no-store');
+	headers.delete('etag');
+	return new Response(page.body, { status: 404, headers });
+}
+
 export default {
 	async fetch(request, env, ctx) {
 		const { pathname } = new URL(request.url);
@@ -47,9 +73,15 @@ export default {
 			if (request.method !== 'GET' && request.method !== 'HEAD') {
 				return json({ error: 'method_not_allowed' }, { status: 405, headers: { allow: 'GET, HEAD' } });
 			}
-			return handler(request, env, ctx);
+			try {
+				return await handler(request, env, ctx);
+			} catch (err) {
+				console.error('api: unhandled error', redactCoords(err?.stack ?? err));
+				return json({ error: 'internal_error', message: 'Something went wrong on our side.' }, { status: 500 });
+			}
 		}
 
-		return env.ASSETS.fetch(request);
+		if (isLocationPath(pathname)) return env.ASSETS.fetch(new Request(new URL('/', request.url), request));
+		return notFoundPage(request, env);
 	},
 };

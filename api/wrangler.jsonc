@@ -8,22 +8,22 @@
 	"main": "src/index.js",
 	"compatibility_date": "2026-03-10",
 	"compatibility_flags": ["nodejs_compat"],
-	"observability": { "enabled": true },
+	// Keep our own console.error lines, but not Cloudflare's per-request logs: those
+	// record URLs, which contain visitors' coordinates. site/privacy.html promises this.
+	"observability": { "enabled": true, "logs": { "invocation_logs": false } },
 
 	"assets": {
 		"directory": "../site",
 		"binding": "ASSETS",
-		// Unknown paths (e.g. /dnjh, /charlotte-nc) get index.html; the front end routes them.
-		"not_found_handling": "single-page-application",
+		// Paths with no matching file go to the Worker, which serves the app for location
+		// URLs (/35.23,-80.84) and site/404.html for everything else.
+		"not_found_handling": "none",
 		// Only these paths hit the Worker first; everything else is a plain static file.
 		"run_worker_first": ["/api/*"]
-	},
-
-	"vars": {
-		// NWS asks every client for an identifying User-Agent (app name + a contact).
-		// Set the real contact with `wrangler secret put NWS_USER_AGENT` or in .dev.vars.
-		"NWS_USER_AGENT": "wxr.fm (https://wxr.fm)"
 	}
+
+	// Secret (optional, never in this file): NWS_CONTACT, an email or URL that goes in the
+	// User-Agent we send to NWS. Set it with `wrangler secret put NWS_CONTACT` or in .dev.vars.
 
 	/**
 	 * Custom domains: uncomment AFTER wxr.fm is an active zone in your Cloudflare

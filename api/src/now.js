@@ -6,6 +6,7 @@
  * cell, so everyone in the same cell shares one set of NWS calls.
  */
 import { geohashEncode, geohashCenter } from './model.js';
+import { redactCoords } from './privacy.js';
 import * as nws from './providers/nws.js';
 
 const CACHE_VERSION = 'v1';
@@ -14,7 +15,7 @@ const CLIENT_MAX_AGE = 300;
 
 /**
  * @param {Request} request
- * @param {{ NWS_USER_AGENT: string }} env
+ * @param {{ NWS_CONTACT?: string }} env
  * @param {ExecutionContext} ctx
  * @param {{ fetch?: typeof fetch, cache?: Cache, now?: Date }} [deps]  injectable for tests
  */
@@ -35,7 +36,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 	let ttl;
 	try {
 		const r = await nws.getNow(center.lat, center.lon, {
-			userAgent: env.NWS_USER_AGENT,
+			userAgent: nws.userAgent(env.NWS_CONTACT),
 			fetch: deps.fetch,
 			now: deps.now,
 		});
@@ -56,8 +57,8 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			ttl = TTL.outside;
 			body = { error: 'outside_coverage', message: err.message, location: { ...center, geohash } };
 		} else {
-			console.error('now: upstream failure', err);
-			return json({ error: 'upstream_error', message: String(err?.message ?? err) }, 502, 'no-store');
+			console.error('now: upstream failure', redactCoords(err?.stack ?? err));
+			return json({ error: 'upstream_error', message: 'The National Weather Service is not responding. Try again in a few minutes.' }, 502, 'no-store');
 		}
 	}
 
@@ -74,7 +75,9 @@ export async function handleNow(request, env, ctx, deps = {}) {
 /** Add the per-request bits that can't live in the shared cached body. */
 function finish(body, status, from, cacheState) {
 	if (body.location) body.location.from = from;
-	const cc = status === 200 ? `public, max-age=${CLIENT_MAX_AGE}` : 'no-store';
+	// An IP-located answer belongs to one visitor: the same URL means another place for
+	// someone else, or for them after they move. The per-cell edge cache still applies.
+	const cc = status === 200 && from === 'query' ? `public, max-age=${CLIENT_MAX_AGE}` : 'no-store';
 	return json(body, status, cc, { 'x-wxr-cache': cacheState });
 }
 

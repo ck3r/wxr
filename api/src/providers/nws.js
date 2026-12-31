@@ -9,7 +9,7 @@
  * Only /points failing is fatal. Any other part that fails is reported in `errors`
  * and the rest of the response still goes out.
  *
- * NWS wants a User-Agent with a contact: env.NWS_USER_AGENT.
+ * NWS wants a User-Agent with a contact: see userAgent() and env.NWS_CONTACT.
  * Docs: https://www.weather.gov/documentation/services-web-api
  */
 import { UNITS, field, compassToDegrees, haversine } from '../model.js';
@@ -21,6 +21,9 @@ const HOURLY_LIMIT = 48;
 const DAILY_LIMIT = 14;
 const MAX_STATIONS = 3;
 const STALE_OBS_MS = 2 * 60 * 60 * 1000;
+
+/** The User-Agent NWS asks for. `contact` is an email or URL they can reach us at. */
+export const userAgent = (contact) => `wxr.fm (${['https://wxr.fm', contact].filter(Boolean).join(', ')})`;
 
 export class OutsideCoverageError extends Error {
 	constructor(message = 'NWS has no data for this point (US and territories only).') {

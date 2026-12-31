@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { SELF } from 'cloudflare:test';
 import { handleNow } from '../src/now.js';
-import { parseWindSpeed, qv } from '../src/providers/nws.js';
+import { redactCoords } from '../src/privacy.js';
+import { parseWindSpeed, qv, userAgent } from '../src/providers/nws.js';
 import { geohashEncode, geohashCenter, compassToDegrees } from '../src/model.js';
 
-const ENV = { NWS_USER_AGENT: 'wxr.fm test' };
+const ENV = { NWS_CONTACT: 'test@example.com' };
 const NOW = new Date('2026-11-30T15:00:00Z');
 
 // --- Fake NWS --------------------------------------------------------------------
@@ -146,12 +147,13 @@ describe('/api/v1/now', () => {
 		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: nws.fetch, cache: memoryCache() });
 		expect(res.status).toBe(200);
 		expect(res.headers.get('x-wxr-cache')).toBe('miss');
+		expect(res.headers.get('cache-control')).toBe('public, max-age=300');
 		const body = await res.json();
 
 		expect(body.location).toMatchObject({ geohash: 'dnq82', name: 'Charlotte, NC', timezone: 'America/New_York', from: 'query' });
 		expect(body.sources).toEqual(['nws']);
 		expect(body.errors).toEqual([]);
-		expect(nws.calls.every((c) => c.ua === 'wxr.fm test')).toBe(true);
+		expect(nws.calls.every((c) => c.ua === 'wxr.fm (https://wxr.fm, test@example.com)')).toBe(true);
 
 		// Skips the stale nearest station and uses the next fresh one.
 		const o = body.observation;
@@ -213,7 +215,9 @@ describe('/api/v1/now', () => {
 		const cache = memoryCache();
 		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { points: true } }).fetch, cache });
 		expect(res.status).toBe(502);
-		expect((await res.json()).error).toBe('upstream_error');
+		const body = await res.json();
+		expect(body.error).toBe('upstream_error');
+		expect(body.message).not.toContain('/points/');
 		expect(cache.store.size).toBe(0);
 	});
 
@@ -223,6 +227,7 @@ describe('/api/v1/now', () => {
 		const res = await handleNow(req, ENV, undefined, { fetch: fakeNws().fetch, cache: memoryCache(), now: NOW });
 		expect(res.status).toBe(200);
 		expect((await res.json()).location.from).toBe('ip');
+		expect(res.headers.get('cache-control')).toBe('no-store'); // same URL, different place per visitor
 	});
 
 	it.each([
@@ -244,6 +249,15 @@ describe('/api/v1/now', () => {
 });
 
 describe('helpers', () => {
+	it('strips coordinates from log text', () => {
+		expect(redactCoords(new Error('NWS 500 for /points/35.2222,-80.8374: nope'))).toBe('Error: NWS 500 for /points/<point>: nope');
+	});
+
+	it('builds the NWS User-Agent with or without a contact', () => {
+		expect(userAgent('a@example.com')).toBe('wxr.fm (https://wxr.fm, a@example.com)');
+		expect(userAgent()).toBe('wxr.fm (https://wxr.fm)');
+	});
+
 	it('encodes and decodes geohashes', () => {
 		expect(geohashEncode(57.64911, 10.40744, 11)).toBe('u4pruydqqvj');
 		const c = geohashCenter('dnq82');

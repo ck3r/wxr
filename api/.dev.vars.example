@@ -1,3 +1,3 @@
 # Copy to .dev.vars (gitignored) for `npm run dev`.
-# NWS wants a contact in the User-Agent; use an address you're happy to share with NWS.
-NWS_USER_AGENT="wxr.fm (https://wxr.fm, you@example.com)"
+# NWS wants a contact in our User-Agent; use an address you're happy to share with NWS.
+NWS_CONTACT="you@example.com"

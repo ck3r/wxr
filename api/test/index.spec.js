@@ -1,9 +1,13 @@
-import { SELF } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { createTestHarness } from 'wrangler';
+
+const server = createTestHarness({ workers: [{ configPath: './wrangler.jsonc' }] });
+beforeAll(() => server.listen(), 60_000);
+afterAll(() => server.close());
 
 describe('wxr Worker', () => {
 	it('GET /api/health returns ok JSON', async () => {
-		const res = await SELF.fetch('https://wxr.fm/api/health');
+		const res = await server.fetch('https://wxr.fm/api/health');
 		expect(res.status).toBe(200);
 		const body = await res.json();
 		expect(body.status).toBe('ok');
@@ -11,7 +15,7 @@ describe('wxr Worker', () => {
 	});
 
 	it('GET /api/v1/whereami returns a location shape', async () => {
-		const res = await SELF.fetch('https://wxr.fm/api/v1/whereami');
+		const res = await server.fetch('https://wxr.fm/api/v1/whereami');
 		expect(res.status).toBe(200);
 		const body = await res.json();
 		expect(body).toMatchObject({ source: 'ip', accuracy: 'city' });
@@ -20,25 +24,46 @@ describe('wxr Worker', () => {
 	});
 
 	it('unknown /api/* paths are JSON 404s, not the site', async () => {
-		const res = await SELF.fetch('https://wxr.fm/api/nope');
+		const res = await server.fetch('https://wxr.fm/api/nope');
 		expect(res.status).toBe(404);
 		expect((await res.json()).error).toBe('not_found');
 	});
 
 	it('rejects non-GET on API routes', async () => {
-		const res = await SELF.fetch('https://wxr.fm/api/health', { method: 'POST' });
+		const res = await server.fetch('https://wxr.fm/api/health', { method: 'POST' });
 		expect(res.status).toBe(405);
 	});
 
 	it('serves the site at /', async () => {
-		const res = await SELF.fetch('https://wxr.fm/');
+		const res = await server.fetch('https://wxr.fm/');
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('wxr');
+		expect(await res.text()).toContain('id="loc-name"');
 	});
 
-	it('falls back to index.html for app routes like a geohash', async () => {
-		const res = await SELF.fetch('https://wxr.fm/dnjh', { headers: { accept: 'text/html' } });
+	it.each(['/35.23,-80.84', '/35.23,%20-80.84', '/35,-80/'])('serves the app for the location URL %s', async (path) => {
+		const res = await server.fetch(`https://wxr.fm${path}`);
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('<html');
+		expect(await res.text()).toContain('id="loc-name"');
+	});
+
+	it.each(['/nope', '/charlotte-nc', '/91,0', '/robots.txt', '/%E0%A4%A'])('serves the 404 page for %s', async (path) => {
+		const res = await server.fetch(`https://wxr.fm${path}`);
+		expect(res.status).toBe(404);
+		expect(res.headers.get('content-type')).toContain('text/html');
+		expect(await res.text()).toContain('No signal here');
+	});
+
+	it('serves the privacy page', async () => {
+		const res = await server.fetch('https://wxr.fm/privacy');
+		expect(res.status).toBe(200);
+	});
+
+	it('loads nothing from third parties', async () => {
+		for (const path of ['/', '/privacy', '/nope']) {
+			const res = await server.fetch(`https://wxr.fm${path}`);
+			expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
+			const html = await res.text();
+			expect(html).not.toMatch(/<(?:script|link|img|iframe)[^>]+(?:src|href)=["']?(?:https?:)?\/\//i);
+		}
 	});
 });

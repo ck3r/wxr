@@ -1,0 +1,9 @@
+# Cloudflare applies these to everything in site/ (GitHub Pages ignores this file).
+# The CSP blocks all third-party requests, which site/privacy.html promises.
+# Adding an outside service (map tiles, fonts, analytics) means changing both files.
+# If we add browser geolocation (BACKLOG P2-1), change it to geolocation=(self).
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: geolocation=(), camera=(), microphone=()
