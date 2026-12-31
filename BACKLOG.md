@@ -1,6 +1,6 @@
 # wxr.fm Backlog
 
-_Last groomed: 2026-12-28_
+_Last groomed: 2026-12-30_
 
 **Focus:** hobbyist weather stations and radio. Every priority call below asks
 whether the work moves us toward "my station + the airwaves around me" or is
@@ -14,7 +14,7 @@ generic weather-app polish that any other app already does.
   track (H) and is the first "customer" for the ingest API.
 - **No accounts for now.** Stations pair with a secret station key; preferences live in localStorage.
 - **Monorepo** (`ck3r/wxr`): `site/`, `api/`, `docs/`, `prototypes/`.
-- **Cloudflare in front.** One Worker serves the site and `/api/*` from the same origin. GitHub Pages is a temporary bridge until the cutover (README).
+- **Cloudflare in front.** One Worker serves the site and `/api/*` from the same origin.
 
 Priorities: **P0** = do now, blocks other work · **P1** = the core product ·
 **P2** = makes it nice and shareable · **P3** = later · **Icebox** = parked ideas.
@@ -27,7 +27,7 @@ Size: S (≤ a day) · M (a few days) · L (a week or more).
 | # | Item | Size | Status / notes |
 |---|---|---|---|
 | P0-1 | **Keep API keys out of git and client code.** The old keyed prototype now lives in gitignored `local/`; its notes moved to `docs/product-notes.md`. Keys belong only in Worker secrets (`wrangler secret put`, or `.dev.vars` locally, which is gitignored). Rotate the ipstack/OpenWeather keys if that file was ever shared; neither key is needed anymore. | S | done (keep the rule) |
-| P0-2 | **Monorepo + Cloudflare.** ~~Bring the live site in~~, ~~merge wxr-api in as `api/`~~, ~~serve site + API from one Worker~~ (all done). **Remaining (you):** the Cloudflare cutover steps in the README (nameservers are already moved), then push. | S | cutover + push left |
+| P0-2 | **Monorepo + Cloudflare.** ~~Bring the live site in~~, ~~merge wxr-api in as `api/`~~, ~~serve site + API from one Worker~~ ~~move wxr.fm to Cloudflare~~. | S | done, live since 2026-12-30 |
 | P0-3 | **Provider-agnostic data model.** Define one normalized `Observation` / `Forecast` / `Alert` shape: SI units internally, ISO timestamps with timezone, and a `source` + `confidence` on every field. The front end only ever sees this shape. | S | done: `api/src/model.js`. Confidence comes from NWS QC flags on observations (rejected values are dropped) and is `medium` for forecasts |
 | P0-4 | **`/api/v1/now?lat=&lon=` backed by NWS.** Call `api.weather.gov/points` → gridpoint forecast + hourly + nearest observation station + active alerts. NWS needs no key but wants a `User-Agent` with a contact (`NWS_CONTACT` secret). Cache by geohash-5 for about 5–10 minutes. Return a clear "outside US coverage" response for non-US points. IP location is already done: `/api/v1/whereami` uses Cloudflare's geolocation, so ipstack is no longer needed. | M | done: `api/src/now.js` + `providers/nws.js`. No lat/lon falls back to IP; skips stale stations; partial failures return what worked. Set a real contact with `wrangler secret put NWS_CONTACT` before launch |
 | P0-5 | **Wire the live mockup to real data.** `site/index.html` is a polished static mockup: no scripts, all numbers hardcoded. Keep the terminal look, and port in the fetch, favicon and marquee logic from `prototypes/dashboard-vue.html`, pointed at `/api/v1/now`. Change the source tags to NWS. Mark each panel **live**, **sample** or **coming soon**; the ADS-B, lightning and mesh panels stay "coming soon" until they're real. | M | done. Panels show LIVE / STALE (obs > 2 h) / NO DATA / SOON; refreshes every 10 min; NWS alerts drive the favicon (red ⚠️ for Severe/Extreme) and lead the title marquee. Moon phase is a local approximation. Map and layers are SOON. |
@@ -84,7 +84,7 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 | # | Item | Size | Notes |
 |---|---|---|---|
 | P2-1 | **Location resolution per `docs/location-resolution-flow.svg`.** Check localStorage first, then IP + timezone, then the "not you?" prompt. Offer browser geolocation on explicit click only. Output a canonical location object. | M | |
-| P2-2 | ~~**Path routing.**~~ Solved by the Worker: `/lat,lon` serves `site/index.html` and the front end reads `location.pathname`; other unknown paths are a 404. Live once the Cloudflare cutover is done. | S | done in config |
+| P2-2 | ~~**Path routing.**~~ Solved by the Worker: `/lat,lon` serves `site/index.html` and the front end reads `location.pathname`; other unknown paths are a 404. | S | done |
 | P2-3 | **URL scheme.** Make the geohash the canonical URL. Accept airport, ZIP and city slugs as aliases, plus a raw lat,lon fallback. Use only geohash and lat,lon outside the US (ZIP/airport aliases are country-specific). Each new form also goes in `isLocationPath()` in `api/src/index.js`; until then it's a 404. | M | |
 | P2-4 | **Units toggle.** Support °F/°C, mph/kt/m·s, hPa/inHg. Defaults follow locale, which is free once the internal units are SI (P0-3). | S | |
 | P2-5 | **Context-aware views.** A shared link shows a snapshot card with an OG image. A return visit leads with "what changed". | M–L | |
@@ -120,7 +120,7 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 
 ## Suggested next sprint
 
-1. **You:** do the Cloudflare cutover, then push (README). Don't push `main` first: the new site needs the Worker.
+1. ~~Cloudflare cutover.~~ Done.
 2. ~~P0-3 + P0-4: build `/api/v1/now` on NWS.~~ Done.
 3. ~~P0-5: wire `site/index.html` to it.~~ Done (it calls `/api/v1/now` directly, which falls back to IP location).
 4. H-0: order an RTL-SDR dongle and get rtl_433 running.

@@ -19,7 +19,6 @@ Meshtastic/LoRa, ADS-B, lightning, NOAA Weather Radio), alongside the usual fore
 | `prototypes/` | Single-file experiments: the analog light-field scene (`scene/`), Vue dashboard (OpenWeather), animated favicon, scrolling title. Not deployed. |
 | `local/` | **Gitignored.** Private files that must never be pushed: the old prototype with real API keys, and `inspiration/` screenshots of other weather apps. |
 | `.github/workflows/ci.yml` | Runs the `api/` tests on every push and pull request. |
-| `.github/workflows/pages.yml` | Temporary: deploys `site/` to GitHub Pages until the Cloudflare cutover. |
 
 ## How it's served
 
@@ -63,16 +62,17 @@ Endpoints:
 - No per-request logs (`invocation_logs: false` in `api/wrangler.jsonc`), because URLs contain coordinates. Pass errors through `redactCoords()` before logging them.
 - Responses based on IP location are never publicly cacheable (`api/src/now.js`).
 
-## Cloudflare cutover (one time)
+## Deploy
 
-wxr.fm already uses Cloudflare's nameservers, but Cloudflare still passes requests through to GitHub Pages.
-**Don't push `main` until step 4 is done.** The new site needs `/api/*`, which Pages can't serve, so
-pushing first would break the live site.
+```sh
+cd api
+npm run deploy    # first time: npx wrangler login
+```
 
-1. `cd api && npx wrangler login && npm run deploy`. Test it on the `*.workers.dev` URL it prints.
-2. Optional: `npx wrangler secret put NWS_CONTACT` with an address you're happy to share with NWS.
-3. Run `npm run deploy` with `routes` (wxr.fm + www) set in `api/wrangler.jsonc`, as it is now. If it complains about existing records, delete the old `A`/`CNAME` records for wxr.fm and www in the Cloudflare DNS tab first.
-4. Check https://wxr.fm, https://wxr.fm/api/health, and that https://wxr.fm/nope returns a 404.
-5. In the Cloudflare dashboard, make sure Web Analytics is off for wxr.fm. The privacy page says there are no analytics.
-6. In GitHub Pages settings, remove the custom domain and turn Pages off. Delete `.github/workflows/pages.yml` and `site/CNAME`, then push.
-7. Optional: connect the repo in Cloudflare (Workers → your worker → Settings → Builds) with root directory `api` so every push to `main` deploys automatically.
+This publishes whatever is in the working folder, committed or not, to wxr.fm and www.wxr.fm. Pushing to
+GitHub runs the tests but doesn't deploy. To deploy on every push to `main`, connect the repo in Cloudflare
+(Workers → wxr → Settings → Builds) with root directory `api`.
+
+- Optional: `npx wrangler secret put NWS_CONTACT` with an address you're happy to share with NWS.
+- Keep Web Analytics off for wxr.fm in the Cloudflare dashboard. The privacy page says there are no analytics.
+- Keep the `MX` and `TXT` DNS records: they handle email forwarding.

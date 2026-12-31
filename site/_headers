@@ -1,4 +1,4 @@
-# Cloudflare applies these to everything in site/ (GitHub Pages ignores this file).
+# Cloudflare applies these to everything in site/.
 # The CSP blocks all third-party requests, which site/privacy.html promises.
 # Adding an outside service (map tiles, fonts, analytics) means changing both files.
 # If we add browser geolocation (BACKLOG P2-1), change it to geolocation=(self).
