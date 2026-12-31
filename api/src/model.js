@@ -92,6 +92,8 @@
  * @property {{ name: string, outline: [number, number][][] } | null} county  rings of [lat, lon], simplified
  * @property {string[]} sources
  * @property {string} generated
+ * @property {string} nextUpdate    when this cell's cached copy expires and NWS is asked again
+ * @property {number} nextUpdateIn  the same, in seconds from this response
  * @property {{ part: string, message: string }[]} errors  parts that failed; the rest is still good
  */
 

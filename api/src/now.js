@@ -9,7 +9,7 @@ import { geohashEncode, geohashCenter, geohashSpread } from './model.js';
 import { redactCoords } from './privacy.js';
 import * as nws from './providers/nws.js';
 
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
 const CLIENT_MAX_AGE = 300;
 
@@ -28,8 +28,9 @@ export async function handleNow(request, env, ctx, deps = {}) {
 	const cache = deps.cache ?? caches.default;
 	const key = new Request(`https://wxr.fm/__cache/now/${CACHE_VERSION}/${geohash}`);
 
+	const now = () => deps.now ?? new Date();
 	const hit = await cache.match(key);
-	if (hit) return finish(await hit.json(), hit.status, coords.from, 'hit');
+	if (hit) return finish(await hit.json(), hit.status, coords.from, 'hit', now());
 
 	let body;
 	let status = 200;
@@ -54,6 +55,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			errors: r.errors,
 		};
 		ttl = r.errors.length ? TTL.partial : TTL.ok;
+		body.nextUpdate = new Date(now().getTime() + ttl * 1000).toISOString();
 	} catch (err) {
 		if (err instanceof nws.OutsideCoverageError) {
 			status = 404;
@@ -72,11 +74,13 @@ export async function handleNow(request, env, ctx, deps = {}) {
 	const put = cache.put(key, stored);
 	ctx?.waitUntil ? ctx.waitUntil(put) : await put;
 
-	return finish(body, status, coords.from, 'miss');
+	return finish(body, status, coords.from, 'miss', now());
 }
 
 /** Add the per-request bits that can't live in the shared cached body. */
-function finish(body, status, from, cacheState) {
+function finish(body, status, from, cacheState, now) {
+	// Seconds, so a page can count down without trusting the visitor's clock.
+	if (body.nextUpdate) body.nextUpdateIn = Math.max(0, Math.round((Date.parse(body.nextUpdate) - now) / 1000));
 	if (body.location) body.location.from = from;
 	// An IP-located answer belongs to one visitor: the same URL means another place for
 	// someone else, or for them after they move. The per-cell edge cache still applies.

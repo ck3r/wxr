@@ -203,6 +203,14 @@ describe('/api/v1/now', () => {
 		expect([...cache.store.values()][0].headers.get('cache-control')).toBe('public, max-age=600');
 	});
 
+	it('says when the next update is due, counting down while cached', async () => {
+		const deps = { fetch: fakeNws().fetch, cache: memoryCache() };
+		const first = await (await get('?lat=35.2271&lon=-80.8431', deps)).json();
+		expect(first).toMatchObject({ nextUpdate: '2026-11-30T15:10:00.000Z', nextUpdateIn: 600 });
+		const later = await (await get('?lat=35.2271&lon=-80.8431', { ...deps, now: new Date(NOW.getTime() + 240e3) })).json();
+		expect(later).toMatchObject({ nextUpdate: '2026-11-30T15:10:00.000Z', nextUpdateIn: 360 });
+	});
+
 	it('keeps going when one part fails and caches that briefly', async () => {
 		const cache = memoryCache();
 		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { hourly: true } }).fetch, cache });
