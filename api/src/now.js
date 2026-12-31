@@ -5,11 +5,11 @@
  * Requests are snapped to the center of their geohash-5 cell (~5 km) and cached per
  * cell, so everyone in the same cell shares one set of NWS calls.
  */
-import { geohashEncode, geohashCenter } from './model.js';
+import { geohashEncode, geohashCenter, geohashSpread } from './model.js';
 import { redactCoords } from './privacy.js';
 import * as nws from './providers/nws.js';
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v3';
 const TTL = { ok: 600, partial: 60, outside: 86400 }; // seconds
 const CLIENT_MAX_AGE = 300;
 
@@ -39,6 +39,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			userAgent: nws.userAgent(env.NWS_CONTACT),
 			fetch: deps.fetch,
 			now: deps.now,
+			alternates: geohashSpread(geohash),
 		});
 		body = {
 			location: { ...center, geohash, name: r.place.name, timezone: r.place.timezone },
@@ -46,6 +47,7 @@ export async function handleNow(request, env, ctx, deps = {}) {
 			hourly: r.hourly,
 			daily: r.daily,
 			alerts: r.alerts,
+			radio: r.radio,
 			sources: r.sources,
 			generated: (deps.now ?? new Date()).toISOString(),
 			errors: r.errors,

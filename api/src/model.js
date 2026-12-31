@@ -71,12 +71,21 @@
  * @property {string | null} instruction
  * @property {string} source
  *
+ * @typedef {object} Radio         NOAA Weather Radio for this point's county
+ * @property {string} callSign     e.g. "WXL70"
+ * @property {Field} frequency     in Hz
+ * @property {string | null} site  where the transmitter is, e.g. "Spencer Mtn., NC"
+ * @property {string | null} sameCode  6 digits, programmed into a receiver to pick a county
+ * @property {string | null} county  the county sameCode stands for; show it, because the
+ *                                 point is a cell center and may sit across a county line
+ *
  * @typedef {object} Now           the /api/v1/now response
  * @property {Location} location
  * @property {Observation | null} observation
  * @property {ForecastPeriod[]} hourly
  * @property {ForecastPeriod[]} daily
  * @property {Alert[]} alerts
+ * @property {Radio | null} radio
  * @property {string[]} sources
  * @property {string} generated
  * @property {{ part: string, message: string }[]} errors  parts that failed; the rest is still good
@@ -90,6 +99,7 @@ export const UNITS = Object.freeze({
 	precip: 'mm',
 	percent: '%',
 	bearing: 'deg',
+	frequency: 'Hz',
 });
 
 /** @returns {Field} */
@@ -153,6 +163,17 @@ export function geohashCenter(hash) {
 	}
 	const r4 = (n) => Math.round(n * 1e4) / 1e4;
 	return { lat: r4((latLo + latHi) / 2), lon: r4((lonLo + lonHi) / 2) };
+}
+
+/** Eight more points inside a geohash-5 cell, around its center (a 3 × 3 grid without the middle). */
+export function geohashSpread(hash) {
+	const { lat, lon } = geohashCenter(hash);
+	const step = 180 / 2 ** 12 / 3; // a geohash-5 cell is 180/2^12 degrees on each side
+	const r4 = (n) => Math.round(n * 1e4) / 1e4;
+	return [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([y, x]) => ({
+		lat: r4(lat + y * step),
+		lon: r4(lon + x * step),
+	}));
 }
 
 /** Great-circle distance in metres. */

@@ -3,7 +3,7 @@ import { SELF } from 'cloudflare:test';
 import { handleNow } from '../src/now.js';
 import { redactCoords } from '../src/privacy.js';
 import { parseWindSpeed, qv, userAgent } from '../src/providers/nws.js';
-import { geohashEncode, geohashCenter, compassToDegrees } from '../src/model.js';
+import { geohashEncode, geohashCenter, geohashSpread, compassToDegrees } from '../src/model.js';
 
 const ENV = { NWS_CONTACT: 'test@example.com' };
 const NOW = new Date('2026-11-30T15:00:00Z');
@@ -20,6 +20,8 @@ const fixtures = {
 			observationStations: 'https://api.weather.gov/gridpoints/GSP/119,65/stations',
 			timeZone: 'America/New_York',
 			relativeLocation: { properties: { city: 'Charlotte', state: 'NC' } },
+			county: 'https://api.weather.gov/zones/county/NCC119',
+			nwr: { transmitter: 'WXL70', sameCode: '037119' },
 		},
 	},
 	forecast: {
@@ -58,6 +60,8 @@ const fixtures = {
 			})),
 		},
 	},
+	radio: { callSign: 'WXL70', transmitterFrequency: '162.475', siteName: 'Charlotte', siteCity: 'Spencer Mtn.', siteState: 'NC' },
+	county: { properties: { name: 'Mecklenburg', state: 'NC' } },
 	stations: {
 		features: [
 			{ properties: { stationIdentifier: 'KSTALE', name: 'Stale Airport' }, geometry: { coordinates: [-80.9, 35.2] } },
@@ -109,18 +113,20 @@ const fixtures = {
 	},
 };
 
-function fakeNws({ fail = {}, outside = false } = {}) {
+function fakeNws({ fail = {}, outside = false, pointType = () => 'land' } = {}) {
 	const calls = [];
 	const fetch = async (url, init) => {
 		calls.push({ url: String(url), ua: init?.headers?.['user-agent'] });
 		const u = new URL(url);
 		const ok = (body) => Response.json(body);
 		const err = (status) => Response.json({ detail: 'nope' }, { status });
-		if (u.pathname.startsWith('/points/')) return outside ? err(404) : fail.points ? err(500) : ok(fixtures.points);
+		if (u.pathname.startsWith('/points/')) return outside ? err(404) : fail.points ? err(500) : ok({ properties: { ...fixtures.points.properties, type: pointType(u.pathname) } });
 		if (u.pathname.endsWith('/forecast/hourly')) return fail.hourly ? err(500) : ok(fixtures.hourly);
 		if (u.pathname.endsWith('/forecast')) return ok(fixtures.forecast);
 		if (u.pathname.endsWith('/stations')) return ok(fixtures.stations);
 		if (u.pathname.startsWith('/alerts/active')) return ok(fixtures.alerts);
+		if (u.pathname === '/radio/WXL70') return fail.radio ? err(fail.radio) : ok(fixtures.radio);
+		if (u.pathname === '/zones/county/NCC119') return ok(fixtures.county);
 		const st = u.pathname.match(/^\/stations\/(\w+)\/observations\/latest$/)?.[1];
 		if (st) return ok(fixtures.obs[st]);
 		return err(404);
@@ -203,6 +209,54 @@ describe('/api/v1/now', () => {
 		expect(body.daily).toHaveLength(1);
 		expect(body.errors).toEqual([expect.objectContaining({ part: 'hourly' })]);
 		expect([...cache.store.values()][0].headers.get('cache-control')).toBe('public, max-age=60');
+	});
+
+	it('uses land in the same cell when the center is on water', async () => {
+		const { lat, lon } = geohashCenter('dnq82');
+		const nws = fakeNws({ pointType: (path) => (path === `/points/${lat},${lon}` ? 'marine' : 'land') });
+		await get('?lat=35.2271&lon=-80.8431', { fetch: nws.fetch, cache: memoryCache() });
+		const alertPoint = new URL(nws.calls.find((c) => c.url.includes('/alerts/active')).url).searchParams.get('point').split(',').map(Number);
+		expect(alertPoint).not.toEqual([lat, lon]);
+		expect(geohashEncode(...alertPoint, 5)).toBe('dnq82');
+	});
+
+	it('keeps the marine point when the whole cell is water', async () => {
+		const { lat, lon } = geohashCenter('dnq82');
+		const nws = fakeNws({ pointType: () => 'marine' });
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: nws.fetch, cache: memoryCache() });
+		expect(res.status).toBe(200);
+		expect(nws.calls.find((c) => c.url.includes('/alerts/active')).url).toContain(`point=${lat},${lon}`);
+	});
+
+	it('keeps every alternate point inside its cell', () => {
+		for (const cell of ['dnq82', 'dhwfx', '87z9p', 'bdvkh', 'de0wu']) {
+			const points = geohashSpread(cell);
+			expect(points).toHaveLength(8);
+			for (const p of points) expect(geohashEncode(p.lat, p.lon, 5)).toBe(cell);
+		}
+	});
+
+	it('gives the weather radio transmitter with its exact frequency', async () => {
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws().fetch, cache: memoryCache() });
+		expect((await res.json()).radio).toEqual({
+			callSign: 'WXL70',
+			frequency: { value: 162475000, unit: 'Hz', source: 'nws', confidence: 'high' },
+			site: 'Spencer Mtn., NC',
+			sameCode: '037119',
+			county: 'Mecklenburg',
+		});
+	});
+
+	it.each([
+		[500, ['radio'], '60'], // an outage: say so and retry soon
+		[404, [], '600'], // NWS doesn't list it: not an error
+	])('keeps the call sign and SAME code when the transmitter lookup gives %i', async (status, parts, ttl) => {
+		const cache = memoryCache();
+		const res = await get('?lat=35.2271&lon=-80.8431', { fetch: fakeNws({ fail: { radio: status } }).fetch, cache });
+		const body = await res.json();
+		expect(body.radio).toMatchObject({ callSign: 'WXL70', sameCode: '037119', site: null, frequency: { value: null } });
+		expect(body.errors.map((e) => e.part)).toEqual(parts);
+		expect([...cache.store.values()][0].headers.get('cache-control')).toBe(`public, max-age=${ttl}`);
 	});
 
 	it('says clearly when a point is outside NWS coverage', async () => {

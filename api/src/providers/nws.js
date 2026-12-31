@@ -5,6 +5,7 @@
  *   /points/{lat},{lon}  → grid office, forecast URLs, station list, time zone, place name
  *   then in parallel:
  *     forecast (daily periods) · forecastHourly · nearest station's latest observation · active alerts
+ *     · weather radio transmitter and county name
  *
  * Only /points failing is fatal. Any other part that fails is reported in `errors`
  * and the rest of the response still goes out.
@@ -43,10 +44,11 @@ export class UpstreamError extends Error {
 /**
  * @param {number} lat
  * @param {number} lon
- * @param {{ userAgent: string, fetch?: typeof fetch, now?: Date }} opts
+ * @param {{ userAgent: string, fetch?: typeof fetch, now?: Date, alternates?: { lat: number, lon: number }[] }} opts
+ *   alternates: other points to try when lat,lon is on water
  * @returns {Promise<Omit<import('../model.js').Now, 'location' | 'generated'> & { place: { name: string | null, timezone: string | null } }>}
  */
-export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now = new Date() }) {
+export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now = new Date(), alternates = [] }) {
 	const get = async (url) => {
 		const res = await doFetch(url, {
 			headers: { 'user-agent': userAgent, accept: 'application/geo+json' },
@@ -71,6 +73,16 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 		throw err;
 	}
 
+	// A cell center can be in a bay while the city is on shore (Miami, Honolulu). NWS then
+	// gives marine forecasts and alerts, so prefer land anywhere in the same cell.
+	if (point.type === 'marine') {
+		const tries = await Promise.all(
+			alternates.map((p) => get(`${BASE}/points/${p.lat},${p.lon}`).then((r) => ({ ...p, point: r.properties }), () => null)),
+		);
+		const land = tries.find((t) => t?.point.type === 'land');
+		if (land) ({ lat, lon, point } = land);
+	}
+
 	const errors = [];
 	const part = (name, promise) =>
 		promise.catch((err) => {
@@ -78,11 +90,12 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 			return null;
 		});
 
-	const [daily, hourly, observation, alerts] = await Promise.all([
+	const [daily, hourly, observation, alerts, radio] = await Promise.all([
 		part('daily', get(`${point.forecast}?units=si`).then((d) => d.properties.periods.slice(0, DAILY_LIMIT).map(period))),
 		part('hourly', get(`${point.forecastHourly}?units=si`).then((d) => d.properties.periods.slice(0, HOURLY_LIMIT).map(period))),
 		part('observation', latestObservation(get, point.observationStations, lat, lon, now)),
 		part('alerts', get(`${BASE}/alerts/active?point=${lat},${lon}`).then((d) => d.features.map(alert))),
+		part('radio', weatherRadio(get, point, (err) => errors.push({ part: 'radio', message: err.message }))),
 	]);
 
 	const rel = point.relativeLocation?.properties;
@@ -95,6 +108,7 @@ export async function getNow(lat, lon, { userAgent, fetch: doFetch = fetch, now 
 		hourly: hourly ?? [],
 		daily: daily ?? [],
 		alerts: alerts ?? [],
+		radio,
 		sources: [SOURCE],
 		errors,
 	};
@@ -198,6 +212,36 @@ function alert(f) {
 		description: p.description ?? null,
 		instruction: p.instruction ?? null,
 		source: SOURCE,
+	};
+}
+
+// --- NOAA Weather Radio ---------------------------------------------------------------
+
+/**
+ * The transmitter NWS assigns to this point. The call sign and SAME code come with
+ * /points, so they survive a failed lookup of the frequency or county name.
+ * NWS's API doesn't say whether a transmitter is on the air.
+ */
+async function weatherRadio(get, point, onError) {
+	const callSign = point.nwr?.transmitter;
+	if (!callSign) return null;
+	const optional = (url) =>
+		get(url).catch((err) => {
+			// A 404 is a gap in NWS's list, not an outage; retrying every minute won't help.
+			if (err.status !== 404) onError(err);
+			return null;
+		});
+	const [tx, county] = await Promise.all([
+		optional(`${BASE}/radio/${encodeURIComponent(callSign)}`),
+		point.county ? optional(point.county) : null,
+	]);
+	const mhz = Number(tx?.transmitterFrequency);
+	return {
+		callSign,
+		frequency: field(mhz >= 162.4 && mhz <= 162.55 ? Math.round(mhz * 1e6) : null, UNITS.frequency, SOURCE, 'high'),
+		site: tx?.siteCity ? [tx.siteCity, tx.siteState].filter(Boolean).join(', ') : null,
+		sameCode: point.nwr.sameCode ?? null,
+		county: county?.properties?.name ?? null,
 	};
 }
 

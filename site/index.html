@@ -540,6 +540,14 @@ body { background: #080c0e; }
 }
 
 .ticker-msg.active { color: #4a9adf; }
+
+/* NOAA Weather Radio: the seven channels, with the local one lit. */
+.nwr-freq { font-size: 16px; color: #c8d8d0; }
+.nwr-dial { display: flex; gap: 3px; margin: 5px 0 6px; }
+.nwr-dial i { flex: 1; height: 6px; background: #14241b; }
+.nwr-dial i.on { background: #4dffa0; }
+.nwr-same { color: #8ab89a; }
+
 /* Panel status tags: every panel says whether its data is real (P0-5). */
 .tag {
   display: inline-block;
@@ -625,6 +633,10 @@ body { background: #080c0e; }
     <div class="panel alerts-panel">
       <div class="panel-label">signals</div>
       <div id="alerts"></div>
+      <div class="alert-item">
+        <div class="alert-type info">◉ WEATHER RADIO</div>
+        <div id="radio"><div class="alert-text">—</div></div>
+      </div>
       <div class="alert-item">
         <div class="alert-type info" id="moon-type">◌ MOON</div>
         <div class="alert-text" id="moon-text">—</div>
@@ -830,6 +842,7 @@ body { background: #080c0e; }
 
     renderForecast(d.hourly);
     renderAlerts(d.alerts);
+    renderRadio(d.radio);
     renderMoon();
     renderTicker(d, hpa);
     setFavicon(d.alerts, sky, h0 ? h0.isDaytime : true);
@@ -869,6 +882,32 @@ body { background: #080c0e; }
       );
       return item;
     }));
+  }
+
+  // NOAA Weather Radio. The county is shown with the SAME code because the location is
+  // approximate, and a receiver set to the wrong county misses warnings.
+  const NWR_MHZ = ['162.400', '162.425', '162.450', '162.475', '162.500', '162.525', '162.550'];
+  function renderRadio(r) {
+    if (!r) return $('radio').replaceChildren(el('div', 'alert-text', 'No transmitter listed here'));
+    const hz = v(r.frequency);
+    const mhz = hz == null ? null : (hz / 1e6).toFixed(3);
+    const out = [];
+    if (mhz) {
+      const freq = el('div', 'nwr-freq', mhz);
+      freq.append(el('span', 'sig-unit', 'MHz'));
+      const dial = el('div', 'nwr-dial');
+      dial.setAttribute('aria-hidden', 'true');
+      dial.append(...NWR_MHZ.map((f) => el('i', f === mhz ? 'on' : '')));
+      out.push(freq, dial);
+    }
+    out.push(el('div', 'alert-text', [r.callSign, r.site].filter(Boolean).join(' · ')));
+    if (r.sameCode) {
+      const same = el('div', 'alert-text', 'SAME ');
+      same.append(el('span', 'nwr-same', r.sameCode), r.county ? ` · ${r.county}` : '');
+      same.title = 'Program this code into a weather radio to get alerts for this county only.';
+      out.push(same, el('div', 'alert-time', 'approx location · check your county'));
+    }
+    $('radio').replaceChildren(...out);
   }
 
   // Mean synodic month from a known new moon; good to within about a day.
