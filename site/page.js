@@ -2,6 +2,8 @@
  * Shared by the pages about one place, /field and /space, and by the charts in field.js and space.js.
  */
 export const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+/** Draw charts this wide, so that labels keep their size on wide screens. Narrower than `least`, they shrink to fit. */
+export const chartWidth = (chart, least) => Math.max(least, Math.round(chart.getBoundingClientRect().width));
 export const format = (t, tz, o) => new Date(t).toLocaleString('en-US', { timeZone: tz, ...o });
 export const dayTime = (t, tz) => format(t, tz, { weekday: 'long', hour: 'numeric', minute: '2-digit' }).replace(':00', '');
 

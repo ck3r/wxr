@@ -237,6 +237,14 @@ footer a { color: inherit; }
   const clock = (t, o = { hour: 'numeric', minute: '2-digit' }) => new Date(t).toLocaleTimeString('en-US', { ...o, timeZone: tz });
   const dayTime = (t) => new Date(t).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: tz }).replace(':00', '');
 
+  // Charts are drawn at their real width, so that labels keep their size on wide screens.
+  // Narrower than `least`, they shrink to fit.
+  const fit = (chart, least, height) => {
+    const w = Math.max(least, Math.round(chart.getBoundingClientRect().width));
+    chart.setAttribute('viewBox', `0 0 ${w} ${height}`);
+    return w;
+  };
+
   let d = null, tz;
 
   // --- Load ---------------------------------------------------------------------------
@@ -436,13 +444,13 @@ footer a { color: inherit; }
     const T = h.map((p) => F(v(p.temperature)));
     s.style.display = h.length > 1 && T.every((t) => t != null) ? '' : 'none';
     if (s.style.display) return;
-    const lo = Math.min(...T), hi = Math.max(...T), n = h.length - 1;
-    const X = (i) => i * 360 / n, Y = (t) => 62 - (t - lo) / Math.max(hi - lo, 1) * 42;
+    const lo = Math.min(...T), hi = Math.max(...T), n = h.length - 1, W = fit(s, 360, 132);
+    const X = (i) => i * W / n, Y = (t) => 62 - (t - lo) / Math.max(hi - lo, 1) * 42;
     const rain = h.map((p) => v(p.precipChance) || 0);
     s.setAttribute('aria-label', `Next ${n} hours: low ${lo}°, high ${hi}°, highest chance of rain or snow ${Math.max(...rain)}%`);
-    rain.slice(0, n).forEach((p, i) => p && s.append(svg('rect', { x: X(i) + 1, width: 360 / n - 2, y: 108 - p * .24, height: p * .24, fill: 'var(--r)', opacity: .6 })));
+    rain.slice(0, n).forEach((p, i) => p && s.append(svg('rect', { x: X(i) + 1, width: W / n - 2, y: 108 - p * .24, height: p * .24, fill: 'var(--r)', opacity: .6 })));
     s.append(svg('path', { d: T.map((t, i) => `${i ? 'L' : 'M'}${X(i)} ${Y(t)}`).join(''), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
-    s.append(svg('line', { x1: 0, x2: 360, y1: 108, y2: 108, stroke: 'var(--soft)' }));
+    s.append(svg('line', { x1: 0, x2: W, y1: 108, y2: 108, stroke: 'var(--soft)' }));
     const anchor = (i) => (i < 2 ? 'start' : i > n - 2 ? 'end' : 'middle');
     for (const [t, dy] of hi === lo ? [[hi, -9]] : [[hi, -9], [lo, 18]]) { const i = T.indexOf(t); s.append(svg('text', { x: X(i), y: Y(t) + dy, class: 'strong', 'text-anchor': anchor(i) }, `${t}°`)); }
     for (let i = 0; i <= n; i += 6) s.append(svg('text', { x: X(i), y: 126, 'text-anchor': anchor(i) }, i ? clock(h[i].start, { hour: 'numeric' }) : 'Now'));
@@ -597,7 +605,12 @@ footer a { color: inherit; }
     if (playing && frames.length > 1) timer = setTimeout(() => { if (!document.hidden) { at = (at + 1) % frames.length; draw(); } tick(); }, at === frames.length - 1 ? 2200 : 450);
   }
   $('play').onclick = () => { playing = !playing; if (!playing) at = frames.length - 1; draw(); tick(); };
-  addEventListener('resize', draw);
+  let sized;
+  addEventListener('resize', () => {
+    draw();
+    clearTimeout(sized);
+    sized = setTimeout(() => { if (d) { renderHours(d.hourly.slice(0, 25)); renderRadio(d.radio); renderSpace(); } }, 100);
+  });
 
   // --- fm -------------------------------------------------------------------------------
   function renderRadio(r) {
@@ -608,7 +621,7 @@ footer a { color: inherit; }
     $('same-note').hidden = !(r && r.sameCode);
     if (!r) return $('tx').replaceChildren();
     if (hz != null) {
-      const mhz = (hz / 1e6).toFixed(3), X = (f) => 18 + (f - 162.4) / .15 * 284, s = $('dial');
+      const mhz = (hz / 1e6).toFixed(3), s = $('dial'), W = fit(s, 320, 58), X = (f) => 18 + (f - 162.4) / .15 * (W - 36);
       $('freq').textContent = mhz; $('call').textContent = `${r.callSign}, NOAA Weather Radio`;
       s.replaceChildren();
       for (let i = 0; i <= 30; i++) {
@@ -644,6 +657,7 @@ footer a { color: inherit; }
     const { text, strong } = Space.headline(space, d.hourly[0] ? d.hourly[0].isDaytime : null);
     $('space-lead').textContent = text;
     $('space-lead').className = strong ? 'strong' : 'soft';
+    $('kp').hidden = false; // shown first, so it can be measured
     $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d.location });
     const flare = space.flare && `${space.flare.class}, ${dayTime(space.flare.time)}`;
     $('space-list').replaceChildren(...[['Aurora tonight', Space.auroraTonight(space, d)], ['Last solar flare', flare]].filter(([, b]) => b).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));

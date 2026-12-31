@@ -3,7 +3,7 @@
  * NOAA's figures are for the whole planet; this works out what they mean for one place.
  * `space` is the body of /api/v1/space, and `d` the body of /api/v1/now.
  */
-import { dayTime, format, onPoint, showTip, svg } from './page.js';
+import { chartWidth, dayTime, format, onPoint, showTip, svg } from './page.js';
 
 const RAD = Math.PI / 180, STORM_KP = 4.67; // NOAA rounds 4.67 up to Kp 5, a G1 storm
 
@@ -70,7 +70,7 @@ export function drawKp(chart, table, space, { tz, place }) {
   const steps = [...(space.kpPast || []), ...space.kpForecast].map((k) => ({ kp: k.kp, start: Date.parse(k.start), end: Date.parse(k.end) }));
   chart.toggleAttribute('hidden', !steps.length);
   if (!steps.length) return false;
-  const W = 360, L = 18, B = 160, T = 14, w = (W - L) / steps.length;
+  const W = chartWidth(chart, 360), L = 18, B = 160, T = 14, w = (W - L) / steps.length;
   const X = (i) => L + i * w, Y = (k) => B - k / 9 * (B - T);
   const kind = (k) => (k.end <= now ? 'measured' : k.start <= now ? 'so far' : 'forecast');
   const name = (kp) => String(Math.round(kp * 10) / 10);
@@ -134,7 +134,7 @@ export function flareClass(flux) {
 export const readXrays = (json) => json.filter((p) => p.energy === '0.1-0.8nm' && p.flux > 0).map((p) => [Date.parse(p.time_tag), p.flux]);
 
 export function drawXrays(chart, points, tz) {
-  const L = 26, W = 400, T = 8, B = 184, t0 = points[0][0], t1 = points.at(-1)[0];
+  const L = 26, W = chartWidth(chart, 400), T = 8, B = 184, t0 = points[0][0], t1 = points.at(-1)[0];
   const X = (t) => L + (t - t0) / (t1 - t0) * (W - L);
   const Y = (f) => Math.max(T, Math.min(B, B - (Math.log10(f) + 8) / 5 * (B - T)));
   const time = (t, o = { hour: 'numeric', minute: '2-digit' }) => format(t, tz, o);
@@ -150,7 +150,7 @@ export function drawXrays(chart, points, tz) {
   add('path', { d: points.map(([t, f], i) => `${i && t - points[i - 1][0] < 10 * 60e3 ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(f).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--fm)', 'stroke-width': 2, 'stroke-linejoin': 'round' });
   for (let t = Math.ceil(t0 / 72e5) * 72e5; t < t1 - 45e5; t += 72e5) if (X(t) > L + 8) add('text', { x: X(t), y: 204, 'text-anchor': 'middle' }, time(t, { hour: 'numeric' }));
   add('text', { x: W, y: 204, 'text-anchor': 'end', class: 'strong' }, Date.now() - t1 < 20 * 60e3 ? 'Now' : time(t1));
-  const top = points.reduce((a, b) => (b[1] > a[1] ? b : a)), right = X(top[0]) > 320;
+  const top = points.reduce((a, b) => (b[1] > a[1] ? b : a)), right = X(top[0]) > W - 80;
   add('circle', { cx: X(top[0]), cy: Y(top[1]), r: 4, fill: 'var(--fm)', stroke: 'var(--sky)', 'stroke-width': 2 });
   add('text', { x: X(top[0]) + (right ? -8 : 8), y: Math.max(18, Y(top[1]) - 8), class: 'strong halo', 'text-anchor': right ? 'end' : 'start' }, `Peak ${flareClass(top[1])}`);
   const cursor = svg('line', { y1: T, y2: B, stroke: 'var(--ink)', visibility: 'hidden' });

@@ -2,7 +2,7 @@
  * The Field page's sums: light, wind chill, the best hours to be out, and compass correction.
  * All of it is worked out in the browser from /api/v1/now, with no other service.
  */
-import { format, onPoint, showTip, svg } from './page.js';
+import { chartWidth, format, onPoint, showTip, svg } from './page.js';
 import { EPOCH, WMM } from './wmm.js';
 
 const RAD = Math.PI / 180, HOUR = 36e5, DAY = 24 * HOUR;
@@ -161,7 +161,7 @@ export function declination(lat, lon, ms) {
 
 /** Three rows on one clock: temperature, chance of rain, wind. Night is shaded and the best window outlined. */
 export function drawHours(chart, hours, { tz, week, window: best, now }) {
-  const W = Math.max(300, chart.clientWidth || 720), H = 306, t0 = hours[0].start, t1 = hours.at(-1).end;
+  const W = chartWidth(chart, 300), H = 306, t0 = hours[0].start, t1 = hours.at(-1).end;
   const X = (t) => (t - t0) / (t1 - t0) * W, w = W / hours.length, time = (t, o = { hour: 'numeric' }) => format(t, tz, o);
   chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
   chart.replaceChildren();

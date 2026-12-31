@@ -139,6 +139,7 @@ function renderWords() {
   }
   $('lead').textContent = parts.filter(Boolean).join(' ');
   $('lead').classList.toggle('strong', strong);
+  $('kp').hidden = false; // shown first, so it can be measured
   $('kp').hidden = !Space.drawKp($('kp-chart'), $('kp-table'), space, { tz, place: d && d.location });
   part('flare', space.flare && `Last flare: ${space.flare.class}, ${dayTime(space.flare.time, tz)}`);
   const flux = space.solarFlux && space.solarFlux.value;
@@ -181,7 +182,7 @@ async function load() {
 
 $('sun').onload = () => { $('sun-part').hidden = false; };
 $('sun').onerror = () => { $('sun-part').hidden = true; };
-addEventListener('resize', renderGlobe);
+addEventListener('resize', () => { if (!space && !xrays) return; renderGlobe(); renderXrays(); renderWords(); });
 const due = () => { if (!document.hidden && Date.now() - asked >= EVERY) load(); };
 document.addEventListener('visibilitychange', due);
 setInterval(due, 30e3);
