@@ -68,6 +68,20 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 | L-6 | **More instruments:** rain gauge, barometer with pressure trend, star/event layer (ISS, meteor showers, aurora), Stonehenge-style calendar, time-zone globe | L | one at a time |
 | L-7 | **"Size of" zoom-out.** Sky → atmosphere layers → planets, and down through the ground layers | L | icebox-ish |
 
+## B: Brand and home page
+
+The name is the layout. **wx** = weather, by time. **r** = radar, by place. **fm** = radio, by
+frequency. New features go in the part whose question they answer: "when", "where" or "on what
+frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snapshot of real data).
+
+| # | Task | Size | Notes |
+|---|------|------|-------|
+| B-1 | Agree on the direction from the prototype | S | in review |
+| B-2 | **Radar endpoint.** Serve NOAA's MRMS reflectivity (`opengeo.ncep.noaa.gov`, WMS layer `conus_bref_qcd`) through the Worker, cached per cell. No key, about 2 h of history in 2-minute steps. | M | the browser must not call NOAA itself (privacy, CSP). This layer is the lower 48; find the Alaska, Hawaii and Puerto Rico ones |
+| B-3 | **Build the home page** on `/api/v1/now` and B-2. Needs loading, error, stale and outside-US states, and units | M | |
+| B-4 | Self-host an open DIN-style font | S | the prototype uses Bahnschrift, which only Windows has |
+| B-5 | Favicon, social image and `/station` and `/privacy` in the same style | S | |
+
 ## P1: Stations and radio (the differentiator)
 
 | # | Item | Size | Notes |
