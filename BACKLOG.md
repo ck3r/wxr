@@ -82,6 +82,9 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 | B-4 | Self-host an open DIN-style font | S | the page uses Bahnschrift, which only Windows has; other devices get a fallback |
 | B-5 | `/station`, `/privacy` and the 404 page in the same style | S | page metadata, icon and social image are done |
 | ~~B-6~~ | ~~**Find a place** without typing coordinates into the address~~ | S | done with P2-3 |
+| ~~B-7~~ | ~~**Space weather** in the fm column: flares, magnetic storms, aurora~~ | M | done, `api/src/space.js` |
+| B-8 | **Field page** for any place, like `/boise-id/field`: light times, best window in the forecast, magnetic declination, nearest river gauge (USGS), and a printable offline card | M–L | next. Leave out moon-based fishing times and legal hunting hours |
+| B-9 | **More earth science:** quakes on the scope (USGS), rock type and age (Macrostrat), tides, fire and smoke | M | check each source's terms |
 
 ## P1: Stations and radio (the differentiator)
 

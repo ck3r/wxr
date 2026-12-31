@@ -11,6 +11,7 @@ import { handleNow } from './now.js';
 import { findPlace, handlePlaces } from './places.js';
 import { redactCoords } from './privacy.js';
 import { handleRadar } from './radar.js';
+import { handleSpace } from './space.js';
 import { handleStation } from './station.js';
 
 const json = (body, init = {}) =>
@@ -49,6 +50,9 @@ const routes = {
 
 	// Place search: cities, ZIP codes and airports.
 	'/api/v1/places': handlePlaces,
+
+	// Solar flares, magnetic storms and what drives them (NOAA). The same for everyone.
+	'/api/v1/space': handleSpace,
 
 	// A station's own latest readings, for whoever has its key.
 	'/api/v1/station': handleStation,

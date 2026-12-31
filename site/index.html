@@ -96,6 +96,9 @@ h3 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
 #found small { display: block; color: var(--soft); font-size: 14px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+#same-note { margin-bottom: 26px; }
+#space .strong { color: var(--alert); }
+
 /* Loading, missing and secondary text */
 .place .next { font-size: 15px; color: var(--soft); margin-top: 4px; }
 .place button { margin-left: 8px; color: var(--ink); }
@@ -164,7 +167,12 @@ footer a { color: inherit; }
     <p class="lead" id="no-radio" hidden></p>
     <dl id="tx"></dl>
     <p class="soft" id="same-note" hidden>Set this SAME code on a weather radio to hear alerts for one county. Your location here is approximate, so check that it's your county.</p>
-    <h3 style="margin-top:26px">Also on the air</h3>
+    <div id="space" hidden>
+      <h3>Space weather</h3>
+      <p class="soft" id="space-lead"></p>
+      <dl id="space-list"></dl>
+    </div>
+    <h3>Also on the air</h3>
     <p class="soft">What you could pick up with a receiver</p>
     <ul class="others">
       <li><b>144.390</b> Ham weather stations (APRS)</li>
@@ -301,6 +309,7 @@ footer a { color: inherit; }
     const first = !d;
     d = body;
     render();
+    loadSpace();
     if (first) loadRadar();
   }
 
@@ -346,8 +355,9 @@ footer a { color: inherit; }
     if (d.forecastUpdated) add('Forecast', Date.parse(d.forecastUpdated), 'Revised at least twice a day, no fixed time', 14 * 60);
     if (!d.errors.some((e) => e.part === 'alerts')) add('Alerts', Date.parse(d.generated), 'Issued at any time, checked with the weather', 20);
     if (frames.length) add('Radar', frames.at(-1).t, 'New picture every 2 minutes, checked every 5', RADAR_STALE_MS / 60e3);
+    if (space && space.kp) add('Space weather', Date.parse(space.kp.time), 'Measured every minute, checked with the weather', 60);
     $('sources').hidden = false;
-    $('pulled').textContent = `Last pulled from the National Weather Service at ${clock(d.generated)}`;
+    $('pulled').textContent = `Weather last pulled from the National Weather Service at ${clock(d.generated)}`;
     $('source-list').replaceChildren(...rows.map(([a, b, c, late]) => { const n = el('li'); n.append(el('span', a), el('span', b, late ? 'late' : ''), el('span', c)); return n; }));
   }
 
@@ -590,6 +600,64 @@ footer a { color: inherit; }
     const p = r.lat == null ? null : xy(r.lat, r.lon), mi = p && Math.round(Math.hypot(...p) * RANGE_MI);
     const rows = [['Transmitter', r.site], ['From you', p && (mi < 2 ? 'Under 2 miles' : `${mi} miles ${toward(p)}`)], ['Power', r.watts && `${r.watts} watts`], ['SAME code', r.sameCode], ['Alerts for', r.county]];
     $('tx').replaceChildren(...rows.filter(([, b]) => b).flatMap(([a, b]) => [el('dt', a), el('dd', b)]));
+  }
+
+  // --- Space weather ----------------------------------------------------------------------
+  // NOAA's figures are for the whole planet; this works out what they mean here.
+  let space = null;
+  async function loadSpace() {
+    try { const res = await fetch('/api/v1/space'); if (res.ok) space = await res.json(); } catch {}
+    renderSpace(); renderSources();
+  }
+
+  // How far south (in magnetic latitude) aurora has been seen at each Kp, 0 to 9. From 5 up
+  // these are set to fit the places NOAA's storm scale names (northern Michigan and Maine at 5,
+  // New York 6, Illinois 7, Alabama 8, Florida 9); below that, roughly where the aurora sits.
+  const AURORA = [67, 65, 63, 61, 59, 55, 53, 48, 42, 37];
+  function magneticLatitude(lat, lon) {
+    const r = Math.PI / 180, [pLat, pLon] = [80.8 * r, -72.8 * r]; // the 2025 geomagnetic pole
+    return Math.asin(Math.sin(lat * r) * Math.sin(pLat) + Math.cos(lat * r) * Math.cos(pLat) * Math.cos(lon * r - pLon)) / r;
+  }
+  function aurora() {
+    const dark = d.hourly.slice(0, 24).filter((h) => !h.isDaytime);
+    if (!dark.length || !space.kpForecast.length) return null;
+    const peak = Math.max(...space.kpForecast.filter((k) => dark.some((h) => Date.parse(h.start) < Date.parse(k.end) && Date.parse(h.end) > Date.parse(k.start))).map((k) => k.kp));
+    if (!Number.isFinite(peak)) return null;
+    const need = AURORA.findIndex((m) => m <= magneticLatitude(d.location.lat, d.location.lon));
+    if (need < 0) return 'Too far south';
+    const kp = Math.min(9, Math.round(peak));
+    return kp >= need ? 'Possible to the north, if skies are clear and dark' : `Not expected: Kp ${kp} forecast, needs about ${need}`;
+  }
+
+  function renderSpace() {
+    const s = space;
+    // Hide old figures, but give a missed update or two a chance.
+    const show = d && s && Date.now() - Date.parse(s.generated) < STALE_MS;
+    $('space').hidden = !show;
+    if (!show) return;
+    const STORM = ['', 'Minor', 'Moderate', 'Strong', 'Severe', 'Extreme'];
+    const { R = null, S = null, G = null } = s.scales || {};
+    const day = d.hourly[0] ? d.hourly[0].isDaytime : null;
+    const kp = s.kp && s.kp.value;
+    let lead = '', strong = false;
+    if (s.scales) {
+      if (R > 0 && day !== false) { lead = `A solar flare is weakening shortwave radio in daylight (R${R}, ${STORM[R].toLowerCase()}).`; strong = R >= 3; }
+      else if (G > 0) { lead = `${STORM[G]} magnetic storm (G${G}). Shortwave may fade, most of all on northern paths.`; strong = G >= 3; }
+      else if (R > 0) lead = `A solar flare is weakening shortwave on the daylight side of Earth (R${R}). It's night here.`;
+      else if (S > 0) lead = `Solar radiation storm (S${S}). It affects shortwave near the poles.`;
+      else lead = 'Quiet. Nothing from the sun is disturbing radio right now.';
+    }
+    $('space-lead').textContent = lead;
+    $('space-lead').className = strong ? 'strong' : 'soft';
+
+    const rows = [], add = (name, text) => text && rows.push(el('dt', name), el('dd', text));
+    add('Magnetic activity', kp == null ? null : `Kp ${Math.round(kp)}, ${kp < 3.67 ? 'quiet' : kp < 4.67 ? 'active' : 'storm'}`);
+    const next = s.kpForecast.find((k) => k.kp >= 4.67 && Date.parse(k.start) > Date.now());
+    add('Next storm', next ? `Kp ${Math.round(next.kp)} forecast ${dayTime(next.start)}` : s.kpForecast.length ? 'None forecast for 3 days' : null);
+    add('Aurora tonight', aurora());
+    add('Last solar flare', s.flare && `${s.flare.class}, ${dayTime(s.flare.time)}`);
+    add('Solar flux', s.solarFlux && s.solarFlux.value != null ? `${Math.round(s.solarFlux.value)}, ${s.solarFlux.value < 90 ? 'low' : s.solarFlux.value < 150 ? 'moderate' : 'high'}` : null);
+    $('space-list').replaceChildren(...rows);
   }
 
   // --- Favicon and scrolling title ------------------------------------------------------
