@@ -164,7 +164,7 @@ footer a { color: inherit; }
     <div id="alerts"></div>
     <svg class="chart" id="hours" viewBox="0 0 360 132" role="img" aria-label="Next 24 hours"></svg>
     <table id="days"></table>
-    <p id="field-line"><a id="field-more" href="/field">Going outside? See the field page</a></p>
+    <p id="field-line"><a id="field-more" href="/field">Going outside? See the field page</a><br><a id="sky-more" href="/sky">Fog or frost tonight? See why on the sky page</a></p>
     <dl id="more"></dl>
   </div></section>
 
@@ -274,7 +274,7 @@ footer a { color: inherit; }
     $('mine').hidden = false;
     $('mine').replaceChildren(...parts);
     $('terminal').href = `/terminal${query()}`;
-    for (const page of ['field', 'space']) $(`${page}-more`).href = home || !l.path ? `/${page}` : `${l.path}/${page}`;
+    for (const page of ['field', 'sky', 'space']) $(`${page}-more`).href = home || !l.path ? `/${page}` : `${l.path}/${page}`;
   }
 
   // --- Find a place -------------------------------------------------------------------------

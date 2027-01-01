@@ -15,7 +15,7 @@ export const point = (deg) => POINTS[Math.round((((deg % 360) + 360) % 360) / 45
 // --- Light ------------------------------------------------------------------------------
 
 /** The sun's declination (radians) and the equation of time (minutes), from NOAA's solar calculator. */
-function sunAt(ms) {
+export function sunAt(ms) {
   const T = (ms / DAY + 2440587.5 - 2451545) / 36525;
   const L = (280.46646 + T * (36000.76983 + T * .0003032)) * RAD, M = (357.52911 + T * (35999.05029 - .0001537 * T)) * RAD, e = .016708634 - T * .000042037;
   const C = (1.914602 - T * .004817) * Math.sin(M) + (.019993 - .000101 * T) * Math.sin(2 * M) + .000289 * Math.sin(3 * M);
@@ -82,7 +82,7 @@ export function feelsLike(f, mph, humidity) {
 /** Forecast hours in the units people here use. Hours without a temperature are left out. */
 export const readHours = (hourly) => hourly.filter((h) => val(h.temperature) != null).map((h) => {
   const f = toF(val(h.temperature)), mph = toMph(val(h.windSpeed) ?? 0);
-  return { start: Date.parse(h.start), end: Date.parse(h.end), f, mph, from: val(h.windDirection), rain: val(h.precipChance) ?? 0, feels: feelsLike(f, mph, val(h.humidity)), storm: /thunder|t-storm/i.test(h.summary || ''), summary: h.summary };
+  return { start: Date.parse(h.start), end: Date.parse(h.end), f, dew: val(h.dewpoint) == null ? null : toF(val(h.dewpoint)), mph, from: val(h.windDirection), rain: val(h.precipChance) ?? 0, feels: feelsLike(f, mph, val(h.humidity)), storm: /thunder|t-storm/i.test(h.summary || ''), summary: h.summary };
 });
 
 /** How far each hour is from a fine day. Rough by design: it only has to put the hours in order. */

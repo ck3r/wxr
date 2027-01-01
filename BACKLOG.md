@@ -85,6 +85,8 @@ frequency". Prototype: `prototypes/wx-r-fm.html` (open the file; it holds a snap
 | ~~B-7~~ | ~~**Space weather** in the fm column: flares, magnetic storms, aurora~~ | M | done, `api/src/space.js`. Kp chart in the fm column; aurora globe, X-rays and the sun at `/space` or `/{place}/space` |
 | ~~B-8~~ | ~~**Field page** for any place, like `/boise-id/field`~~ | M–L | done, `site/field.html`: best hours, light, river gauges (NOAA, which carries USGS's), compass correction, printed card. Left out on purpose: moon-based fishing times and legal hunting hours. **Watch:** NOAA limits river requests per address, and Workers share addresses |
 | B-9 | **More earth science:** quakes on the scope (USGS), rock type and age (Macrostrat), tides, fire and smoke | M | check each source's terms |
+| B-10 | **Sky and why** (`/sky`): the dial from the Sky Instrument artifact on live weather, and the fog, frost and dew chain | M | built; check the chain's calls against real mornings before adding more chains |
+| B-11 | **Mars page.** Curiosity's daily weather from NASA's public JSON feed, which runs weeks to months behind; Perseverance's feed stopped in April 2024 | M | idea, feeds checked 2027-01-01 |
 
 ## P1: Stations and radio (the differentiator)
 

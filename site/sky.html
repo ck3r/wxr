@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky and why · wxr.fm</title>
+<meta name="description" content="The sun, the moon and the next two days of weather on one dial you can drag, and why tonight will or won’t bring fog, frost or dew. Anywhere in the US.">
+<link rel="canonical" href="https://wxr.fm/sky">
+<meta name="theme-color" content="#161d38">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wxr.fm">
+<meta property="og:url" content="https://wxr.fm/sky">
+<meta property="og:title" content="Sky and why · wxr.fm">
+<meta property="og:description" content="The sun, the moon and the next two days of weather on one dial, and why tonight will or won’t bring fog or frost.">
+<meta property="og:image" content="https://wxr.fm/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The name wxr.fm in three parts: wx for weather, r for radar, .fm for radio, above a temperature curve, a radar scope and a tuning dial.">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+* { box-sizing: border-box; margin: 0; }
+:root { --sky: #161d38; --sky-low: #2b3157; --ink: #f1f3fb; --soft: #b3bad8; --line: #ffffff24; --sun: #ffcc00; --alert: #ff8a75; --halo: #1c2341; --panel: #0b112640; }
+:root[data-sky="day"] { --sky: #9fc3df; --sky-low: #dbe7ec; --ink: #13233a; --soft: #3a4f69; --line: #13233a2e; --sun: #7a4b00; --alert: #a32313; --halo: #b5d0e4; --panel: #ffffff38; }
+html { background: var(--sky-low); }
+body {
+  min-height: 100vh; color: var(--ink); background: linear-gradient(var(--sky), var(--sky-low)) no-repeat;
+  font: 16px/1.45 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; padding: 20px clamp(16px, 3vw, 44px) 0;
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; padding: 5px 14px; min-height: 44px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--sky); }
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.soft { color: var(--soft); }
+.small { font-size: 14px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; font-size: 20px; }
+h1 { font-size: clamp(36px, 5vw, 60px); font-weight: 600; letter-spacing: -.03em; line-height: 1; color: var(--sun); margin-top: 24px; padding-bottom: 12px; border-bottom: 2px solid var(--sun); }
+h2 { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+.alert { margin-top: 16px; padding: 10px 14px; border: 2px solid var(--alert); border-radius: 4px; }
+.alert b { color: var(--alert); font-size: 18px; font-weight: 600; }
+.alert summary { cursor: pointer; }
+.alert div { margin-top: 10px; white-space: pre-line; overflow-wrap: anywhere; }
+#all { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 36px clamp(24px, 4vw, 72px); align-items: start; margin-top: 24px; }
+#dial { display: block; width: 100%; max-width: 780px; margin: 0 auto; overflow: visible; }
+#dial text { user-select: none; -webkit-user-select: none; }
+.grip { cursor: grab; touch-action: none; }
+#moment { font-size: clamp(26px, 3.4vw, 38px); font-weight: 300; line-height: 1.15; margin-top: 14px; }
+#t { width: 100%; height: 44px; accent-color: var(--sun); display: block; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: center; }
+details.key { margin-top: 16px; } details.key summary { cursor: pointer; padding: 8px 0; } details.key p { margin: 4px 0 8px; max-width: 60ch; }
+#side { display: grid; gap: 40px; }
+/* The chain: each link's line down to the next is solid if it holds, dashed if it half does, and cut if it doesn't. */
+#chain { list-style: none; padding: 0; margin: 16px 0 14px; }
+#chain li { position: relative; padding: 0 0 20px 38px; }
+#chain li::before { content: ''; position: absolute; left: 4px; top: 3px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--sun); background: var(--sun); }
+#chain li::after { content: ''; position: absolute; left: 12px; top: 26px; bottom: 0; border-left: 4px solid var(--sun); }
+#chain .half::before { background: none; } #chain .half::after { border-left-style: dotted; }
+#chain .cut::before { content: '×'; border: 0; background: none; color: var(--alert); font-size: 34px; line-height: 14px; width: 22px; text-align: center; left: 3px; font-weight: 600; } #chain .cut::after { display: none; }
+#chain .off { color: var(--soft); } #chain .off::before { border-color: var(--soft); background: none; } #chain .off::after { border-left-color: var(--soft); border-left-style: dotted; }
+#chain b { display: block; font-size: 18px; font-weight: 600; line-height: 1.3; }
+#chain li:last-child { padding-bottom: 0; } #chain li:last-child::after { display: none; } #chain li:last-child b { font-size: 24px; }
+#orrery { display: block; width: 100%; max-width: 340px; margin: 10px 0; }
+#orrery text { font-size: 14px; fill: var(--ink); paint-order: stroke; stroke: var(--halo); stroke-width: 3px; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+td { padding: 8px 0 8px 12px; border-top: 1px solid var(--line); text-align: right; vertical-align: baseline; } td:first-child { text-align: left; padding-left: 0; color: var(--soft); white-space: nowrap; }
+footer { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 44px; padding: 16px 0 24px; border-top: 1px solid var(--line); font-size: 15px; }
+footer p { margin-left: auto; color: var(--soft); }
+[hidden] { display: none !important; }
+@media (max-width: 960px) { #all { grid-template-columns: minmax(0, 1fr); } footer p { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><a class="home" href="/">wxr.fm</a><p id="place">Finding your weather…</p></div>
+  <h1>Sky and why</h1>
+</header>
+<p id="notice" class="alert" role="status" hidden></p>
+<div id="alerts"></div>
+
+<main id="all" hidden>
+  <section>
+    <svg id="dial" role="img"></svg>
+    <p id="moment"></p>
+    <p id="weather"></p>
+    <p class="soft small" id="from"></p>
+    <input type="range" id="t" min="0" step="5" value="0" aria-label="Time">
+    <div class="row">
+      <button type="button" id="now">Now</button>
+      <button type="button" id="play" aria-pressed="false">Play</button>
+      <button type="button" id="clockwise" aria-pressed="false">Clockwise</button>
+      <button type="button" data-show="moon">Moon</button>
+      <button type="button" data-show="wind">Wind</button>
+      <button type="button" data-show="seasons">Seasons</button>
+    </div>
+    <details class="key">
+      <summary>How to read the dial</summary>
+      <p><b>Outer rings: when.</b> The next 24 hours around a clock. From the inside: temperature, from blue at the lowest to red at the highest; cloud, darker when clearer, with blue bars for the chance of rain or snow; wind, with arrows pointing the way it blows; and daylight. Drag the gold pointer to move through time.</p>
+      <p><b>Middle: where.</b> The sun and moon at their real compass bearings. White lines point to sunrise and sunset, and the gray blade is the shadow a sundial would cast. Brass notches mark sunrise and sunset in June, in December, and at the equinoxes.</p>
+      <p><b>Center: here.</b> The temperature. The pale blue ring is the dew point: when it closes on the center, the air’s water starts to come out.</p>
+      <p id="view"></p>
+    </details>
+  </section>
+  <div id="side">
+    <section id="why">
+      <h2 id="why-title"></h2>
+      <ol id="chain"></ol>
+      <button type="button" id="see"></button>
+      <p class="soft small" style="margin-top: 12px">The forecast is from NWS. The ground temperature, and whether each link holds, are wxr.fm’s own rough estimate. Valleys and fields run colder than hills and streets.</p>
+    </section>
+    <section>
+      <h2>Seen from above the North Pole</h2>
+      <svg id="orrery" role="img"></svg>
+      <p id="orrery-text"></p>
+    </section>
+    <section>
+      <h2 id="almanac-title"></h2>
+      <table id="almanac"></table>
+    </section>
+  </div>
+</main>
+<footer>
+  <a class="home" href="/">Weather and radar</a>
+  <a data-page="field" href="/field">Field page</a>
+  <a data-page="space" href="/space">Aurora and space weather</a>
+  <a href="/privacy">Privacy</a>
+  <p id="source"></p>
+</footer>
+
+<script type="module">
+/* wxr.fm/sky, or /{place}/sky for one place, like /boise-id/sky. The dial and the sums are in sky.js. */
+import { dayTime, format, loadNow, placeOnPath } from '/page.js';
+import { isLight, lightWeek, point } from '/field.js';
+import * as Sky from '/sky.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const named = placeOnPath('sky');
+const MIN = 60e3, HOUR = 36e5, RAD = Math.PI / 180;
+let d = null, tz, hours = [], chains = [], ms = 0, live = true, playing = 0, asked = 0, drawnChain = null;
+
+const prefs = { clockwise: false, show: { moon: true, wind: true, seasons: false } };
+try { const s = JSON.parse(localStorage.getItem('wxr.sky')); if (s) { prefs.clockwise = !!s.clockwise; for (const k in prefs.show) prefs.show[k] = !!s.show?.[k]; } } catch { /* keep the defaults */ }
+const keep = () => { try { localStorage.setItem('wxr.sky', JSON.stringify(prefs)); } catch { /* private mode */ } };
+
+const clock = (t) => format(t, tz, { hour: 'numeric', minute: '2-digit' });
+const limit = (t) => Math.min(hours.at(-1).end - MIN, Math.max(Date.now(), t));
+const dial = Sky.makeDial($('dial'), (move) => go(move(ms)));
+
+/** Move to a moment in the forecast. */
+function go(t) { stop(); live = false; ms = limit(t); show(); }
+function stop() { cancelAnimationFrame(playing); playing = 0; $('play').setAttribute('aria-pressed', 'false'); $('play').textContent = 'Play'; }
+
+function show() {
+  if (live) ms = Math.min(Date.now(), hours.at(-1).end - MIN);
+  const { lat, lon } = d.location, forecast = Sky.at(hours, ms), seen = live ? Sky.measured(d.observation, forecast, Date.now()) : null, w = seen || forecast;
+  dial.draw(ms, w);
+  $('moment').textContent = live ? `Now, ${clock(ms)}` : dayTime(ms, tz);
+  const mph = w && Math.round(w.mph), words = w && [`${Math.round(w.f)}°${Math.abs(w.feels - w.f) >= 3 ? `, feels like ${Math.round(w.feels)}°` : ''}`, w.summary && w.summary.toLowerCase(), mph < 1 ? 'no wind' : `wind ${mph} mph${w.from == null ? '' : ` from the ${point(w.from)}`}`, w.rain >= 5 && `${w.rain}% chance of rain or snow`].filter(Boolean);
+  $('weather').textContent = w ? `${words.join(', ')}.` : 'No forecast for this hour.';
+  $('from').textContent = w ? (seen ? `Measured${d.observation.station ? ` at ${d.observation.station.id}` : ''}, ${clock(d.observation.time)}` : 'NWS forecast') : '';
+  $('t').value = Math.round((ms - Date.now()) / MIN);
+  $('t').setAttribute('aria-valuetext', `${$('moment').textContent}. ${$('weather').textContent}`);
+  $('dial').setAttribute('aria-label', `Sky dial for ${$('place').textContent}. ${$('moment').textContent}: ${$('weather').textContent}`);
+  $('orrery-text').textContent = Sky.drawOrrery($('orrery'), ms, lat, lon);
+  renderChain(); renderAlmanac();
+}
+
+/** The night the dial is in, or the next one. */
+function renderChain() {
+  const c = chains.find((x) => x.rise > ms) || chains.at(-1);
+  if (c === drawnChain) return;
+  drawnChain = c;
+  $('see').hidden = !c || c.t <= Date.now();
+  if (!c) { $('why-title').textContent = 'Fog, frost or dew?'; $('chain').replaceChildren(el('li', dial.day().rise == null ? (dial.day().up ? 'The sun doesn’t set here at this time of year, so there’s no night for the ground to cool in.' : 'The sun doesn’t rise here at this time of year, so there’s no single night to follow.') : 'The forecast doesn’t cover a whole night here yet.', 'off')); return; }
+  const day = format(c.set, tz, { weekday: 'long' }), { links, end, happens } = Sky.chainWords(c, tz);
+  $('why-title').textContent = `${Date.now() > c.set ? 'Tonight' : day === format(Date.now(), tz, { weekday: 'long' }) ? 'Tonight' : `${day} night`}: fog, frost or dew?`;
+  $('chain').replaceChildren(...[...links, [...end, happens]].map(([what, why, holds], i) => {
+    const last = i === links.length, li = el('li', null, last ? (happens ? '' : 'off') : holds ? '' : holds === false ? 'cut' : 'half');
+    li.append(el('b', what), el('span', why, 'soft'));
+    return li;
+  }));
+  $('see').textContent = `Show ${clock(c.t).replace(':00', '')} on the dial`;
+  $('see').onclick = () => { go(c.t); $('dial').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+}
+
+function renderAlmanac() {
+  const { lat, lon } = d.location, day = dial.day(), m = Sky.moon(ms, lat, lon), s = Sky.sun(ms, lat, lon), t = (x) => (x == null ? null : clock(x));
+  const where = (b) => (b.alt > -.833 * RAD ? `${Math.max(0, Math.round(b.alt / RAD))}° up in the ${point(b.az / RAD)}` : 'below the horizon');
+  const next = lightWeek(day.noon + 24 * HOUR, tz, lat, lon, 1)[0], long = day.rise && Math.round((day.set - day.rise) / MIN), more = next.rise && day.rise ? Math.round((next.set - next.rise - day.set + day.rise) / 1000) : null;
+  const size = more == null ? '' : Math.abs(more) >= 60 ? `${Math.round(Math.abs(more) / 60)} min` : `${Math.abs(more)} sec`;
+  $('almanac-title').textContent = `Sun and moon, ${format(day.noon, tz, { weekday: 'long', month: 'long', day: 'numeric' })}`;
+  const rows = [
+    ['Sun', day.rise ? `Up ${t(day.rise)}, down ${t(day.set)}` : day.up ? 'Up all day' : 'Down all day'],
+    ['Sun at this time', where(s)],
+    day.rise && ['Daylight', `${Math.floor(long / 60)} h ${long % 60} min${more ? `, ${size} ${more > 0 ? 'more' : 'less'} the next day` : ''}`],
+    ['Moon', `${m.name}, ${Math.round(m.lit * 100)}% lit`],
+    ['Moonrise and set', [day.moonrise && `Up ${t(day.moonrise.t)}`, day.moonset && `down ${t(day.moonset.t)}`].filter(Boolean).join(', ') || 'Neither this day'],
+    ['Moon at this time', where(m)],
+  ];
+  $('almanac').replaceChildren(...rows.filter(Boolean).map((r) => { const tr = el('tr'); tr.append(...r.map((c) => el('td', c))); return tr; }));
+}
+
+function renderAlerts() {
+  $('alerts').replaceChildren(...d.alerts.filter((a) => !a.expires || Date.parse(a.expires) > Date.now()).map((a) => {
+    const box = el('details', null, 'alert'), sum = el('summary');
+    sum.append(el('b', a.event), ` ${a.expires ? `until ${dayTime(a.expires, tz)}` : 'in effect now'}`);
+    box.append(sum, el('div', [a.description, a.instruction].filter(Boolean).join('\n\n') || a.headline || ''));
+    return box;
+  }));
+}
+
+function setDial() {
+  dial.set({ hours, tz, lat: d.location.lat, lon: d.location.lon, clockwise: prefs.clockwise, show: prefs.show });
+  $('clockwise').setAttribute('aria-pressed', prefs.clockwise);
+  for (const b of document.querySelectorAll('[data-show]')) b.setAttribute('aria-pressed', prefs.show[b.dataset.show]);
+  $('view').textContent = prefs.clockwise ? 'You’re looking down at a sundial: north is at the top, and time runs clockwise.' : 'You’re lying on your back with your head to the south, looking up: south is at the top and east is on the right. Press Clockwise to look down at a sundial instead.';
+}
+
+function render() {
+  const name = d.location.name || 'Your area', now = Date.now();
+  $('place').textContent = name;
+  document.title = `Sky and why for ${name.replace(/^Near /, '').replace(/^Your/, 'your')} · wxr.fm`;
+  const base = named ? `/${encodeURIComponent(named)}` : '';
+  if (base) { for (const a of document.querySelectorAll('.home')) a.href = base; for (const a of document.querySelectorAll('[data-page]')) a.href = `${base}/${a.dataset.page}`; }
+  document.documentElement.dataset.sky = isLight(now, lightWeek(now, tz, d.location.lat, d.location.lon)) ? 'day' : 'night';
+  renderAlerts();
+  $('source').textContent = `Weather from the National Weather Service, ${dayTime(d.generated, tz)}. Sun and moon worked out in your browser.`;
+  hours = Sky.readSky(d.hourly).filter((h) => h.end > now);
+  $('all').hidden = !hours.length;
+  if (!hours.length) { $('notice').hidden = false; $('notice').textContent = 'NWS didn’t send an hourly forecast. The page will ask again soon.'; return; }
+  chains = Sky.nights(hours, tz, d.location.lat, d.location.lon).map(Sky.chain).filter(Boolean);
+  drawnChain = null;
+  $('t').max = Math.floor((hours.at(-1).end - now) / MIN) - 1;
+  ms = limit(ms);
+  setDial(); show();
+}
+
+async function load() {
+  asked = Date.now();
+  try {
+    d = await loadNow(named);
+    tz = d.location.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    $('notice').hidden = true;
+  } catch (err) {
+    $('notice').hidden = false;
+    $('notice').textContent = d ? `Couldn't update. This is from ${dayTime(d.generated, tz)}.` : err.code === 'outside_coverage' ? 'wxr.fm covers only the US for now.' : err.code ? err.message : "Couldn't reach wxr.fm. Check your connection.";
+    if (!d) $('place').textContent = '';
+    return;
+  }
+  render();
+}
+
+$('t').oninput = () => go(Date.now() + $('t').value * MIN);
+$('now').onclick = () => { stop(); live = true; show(); };
+$('play').onclick = () => {
+  if (playing) return stop();
+  live = false;
+  if (ms >= hours.at(-1).end - 10 * MIN) ms = Date.now();
+  $('play').setAttribute('aria-pressed', 'true'); $('play').textContent = 'Pause';
+  let last = performance.now();
+  const tick = (t) => {
+    ms = limit(ms + (t - last) * 3600); last = t; // an hour a second
+    show();
+    if (ms >= hours.at(-1).end - 2 * MIN) return stop();
+    playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+};
+$('clockwise').onclick = () => { prefs.clockwise = !prefs.clockwise; keep(); setDial(); show(); };
+for (const b of document.querySelectorAll('[data-show]')) b.onclick = () => { prefs.show[b.dataset.show] = !prefs.show[b.dataset.show]; keep(); setDial(); show(); };
+let sized;
+addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (hours.length) { setDial(); show(); } }, 100); });
+const due = () => { if (document.hidden || playing) return; if (Date.now() - asked >= (d ? 600e3 : 60e3)) load(); else if (hours.length && live) show(); };
+document.addEventListener('visibilitychange', due);
+setInterval(due, 30e3);
+load();
+</script>
+</body>
+</html>

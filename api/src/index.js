@@ -79,7 +79,7 @@ export function isLocationPath(pathname) {
 }
 
 /** Pages that can be about one place, at /{place}/{page}, like /boise-id/space. */
-const PLACE_PAGES = ['field', 'space'];
+const PLACE_PAGES = ['field', 'sky', 'space'];
 function pageFor(pathname) {
 	const [, place, page] = pathname.match(/^(\/.+)\/([a-z]+)\/?$/) ?? [];
 	if (PLACE_PAGES.includes(page) && isLocationPath(place)) return `/${page}`;

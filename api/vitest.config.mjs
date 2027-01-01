@@ -16,7 +16,7 @@ export default defineConfig({
 			},
 			{
 				// The whole Worker as deployed, static files and routing included, and the pages' shared code.
-				test: { name: 'site', environment: 'node', include: ['test/index.spec.js', 'test/space-page.spec.js', 'test/field-page.spec.js'] },
+				test: { name: 'site', environment: 'node', include: ['test/index.spec.js', 'test/space-page.spec.js', 'test/field-page.spec.js', 'test/sky-page.spec.js'] },
 			},
 		],
 	},
