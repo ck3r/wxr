@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wxr.fm mockup: when, where, why</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+:root { --sky: #161d38; --low: #2b3157; --ink: #f1f3fb; --soft: #b3bad8; --line: #ffffff26; --gold: #ffcc00; --r: #7fe0b0; --glass: #0b1126; }
+:root[data-sky="day"] { --sky: #9fc3df; --low: #dbe7ec; --ink: #13233a; --soft: #3a4f69; --line: #13233a2e; --gold: #7a4b00; --r: #0b5a45; --glass: #c9dfec; }
+html { background: var(--low); }
+body { min-height: 100vh; color: var(--ink); background: linear-gradient(var(--sky), var(--low)) no-repeat; font: 16px/1.4 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 16px clamp(16px, 2.4vw, 36px) 20px; }
+.soft { color: var(--soft); } .small { font-size: 14px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; font-size: 20px; padding-bottom: 8px; border-bottom: 2px solid var(--line); margin-bottom: 14px; }
+main { display: grid; grid-template-columns: 236px minmax(0, 1fr) minmax(0, 1fr); gap: 0 clamp(20px, 2.6vw, 44px); align-items: start; }
+h2 { font-size: 30px; line-height: 1; font-weight: 600; letter-spacing: -.02em; margin-bottom: 10px; } h2 small { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--soft); margin-left: 6px; }
+#temp { display: flex; align-items: center; gap: 12px; height: 74px; } #temp b { font-weight: 300; font-size: 72px; line-height: 1; letter-spacing: -.04em; }
+#words { min-height: 44px; margin: 4px 0 10px; }
+/* Time runs down: the last hour's radar, now, 24 hours, then days. */
+#time { position: relative; touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none; outline-offset: 4px; }
+#time:focus-visible, button:focus-visible, #block:focus-visible { outline: 3px solid var(--gold); }
+.step { display: grid; grid-template-columns: 58px 1fr 34px; align-items: center; height: 19px; font-size: 14px; color: var(--soft); }
+.step i { display: block; height: 3px; border-radius: 2px; background: currentColor; opacity: .55; }
+.step span:last-child { text-align: right; }
+.step.past { height: 9px; } .step.past i { width: 5px; height: 5px; border-radius: 50%; }
+.step.now { height: 28px; color: var(--ink); font-size: 16px; } .step.day { height: 27px; } .step.first { border-top: 1px solid var(--line); }
+.step.on { color: var(--ink); } .step.on i { background: var(--gold); opacity: 1; height: 7px; } .step.past.on i { width: 9px; height: 9px; }
+canvas { display: block; width: 100%; } #map { aspect-ratio: 4 / 5; width: 100%; border-radius: 4px; } #block { aspect-ratio: 4 / 5; cursor: ew-resize; touch-action: pan-y; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+button { font: inherit; font-size: 15px; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; padding: 4px 11px; min-height: 40px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--low); }
+#why { list-style: none; padding: 0; margin-top: 8px; } #why li { padding: 7px 0; border-top: 1px solid var(--line); } #why b { font-weight: 600; }
+#radar-note { margin-top: 8px; min-height: 20px; }
+footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+:root.glass body { padding: 0; background: #000; } :root.glass header, :root.glass footer, :root.glass main > :not(#air), :root.glass #air > :not(#block) { display: none; } :root.glass main { display: block; } :root.glass #block { height: 100vh; width: min(100vw, 75vh); aspect-ratio: auto; margin: 0 auto; }
+#bar { display: none; }
+@media (max-width: 900px) {
+  #bar { display: block; position: fixed; left: 0; right: 0; bottom: 0; padding: 0 20px; background: var(--low); border-top: 1px solid var(--line); z-index: 3; } #scrub { display: block; width: 100%; height: 56px; margin: 0; accent-color: var(--gold); }
+  body { padding-bottom: 80px; } #time { touch-action: pan-y; } :root.glass #bar { display: none; }
+  main { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  #when { display: contents; } #when > :not(#time) { order: -1; } #head { order: -2; margin-bottom: -18px; } #time { order: 3; } #air { order: 0; } #where { order: 1; }
+}
+</style>
+</head>
+<body>
+<header><p>wxr.fm <span class="soft small">mockup, a saved afternoon</span></p><p id="place"></p></header>
+<main>
+  <section id="when">
+    <div id="head"><h2>When <small id="moment"></small></h2><div id="temp"><b id="f"></b><span class="soft small" id="feels"></span></div><p id="words"></p></div>
+    <div id="time" role="slider" tabindex="0" aria-label="Time" aria-orientation="vertical"></div>
+  </section>
+  <section id="where">
+    <h2>Where <small>120 by 150 miles</small></h2>
+    <canvas id="map" role="img"></canvas>
+    <p class="small soft" id="radar-note"></p>
+    <div class="row" id="layers"></div>
+  </section>
+  <section id="air">
+    <h2>Why <small>the air over the gold square. Drag to look around it</small></h2>
+    <canvas id="block" tabindex="0" role="img"></canvas>
+    <ul id="why"></ul>
+    <div class="row"><button id="glass" type="button">Looking Glass framing</button></div>
+  </section>
+</main>
+<footer class="soft small" id="foot"></footer>
+<div id="bar"><input type="range" id="scrub" min="0" aria-label="Time"></div>
+<script>
+const D = /*DATA*/null;
+const $ = (id) => document.getElementById(id), RAD = Math.PI / 180, MILE_LON = 69.172 * Math.cos(D.lat * RAD);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const miles = (lat, lon) => [(lon - D.lon) * MILE_LON, (lat - D.lat) * 69];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), css = (c, a = 1) => `rgba(${c.map(Math.round)},${a})`;
+const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], point = (d) => POINTS[Math.round(d / 45) % 8];
+const show = { Terrain: true, Clouds: true, Radar: true, Wind: true, County: true, Grid: true, Towns: true, 'Made-up rain': false };
+const steps = D.steps, NOW = steps.findIndex((s) => s.kind === 'now'), BOX = D.near.radius, TOP = 30000;
+let on = NOW, yaw = -28 * RAD;
+
+// --- Pictures used by both the map and the block ---
+const radar = D.radar.frames.map((b) => { const i = new Image(); i.onload = () => draw(); i.src = 'data:image/png;base64,' + b; return i; });
+const sheet = (n, fn) => { const c = document.createElement('canvas'); c.width = c.height = n; fn(c.getContext('2d'), n); return c; };
+const rand = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, s = (t) => t * t * (3 - 2 * t); const a = rand(i, j), b = rand(i + 1, j), c = rand(i, j + 1), d = rand(i + 1, j + 1); return a + (b - a) * s(u) + (c - a) * s(v) + (a - b - c + d) * s(u) * s(v); };
+const fractal = (x, y) => noise(x, y) * .5 + noise(x * 2.1, y * 2.1) * .28 + noise(x * 4.3, y * 4.3) * .15 + noise(x * 9, y * 9) * .07;
+const madeUp = sheet(440, (c, n) => { // a line of storms, for judging the layer on a dry day
+  const im = c.createImageData(n, n), P = [[0, [40, 120, 200, 0]], [.1, [70, 150, 220, 170]], [.3, [40, 200, 90, 210]], [.55, [240, 220, 60, 225]], [.8, [230, 60, 50, 235]]];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const off = (x - 235 + (y - 220) * .35 + 34 * Math.sin(y / 46)) / 42, v = Math.exp(-off * off) * 1.5 * fractal(x / 26, y / 26) - .12, k = P.findLast(([a]) => v >= a); if (v > .1) im.data.set(k[1], (y * n + x) * 4); }
+  c.putImageData(im, 0, 0);
+});
+const cloudy = {};
+const cloudSheet = (cover, soft = 2600) => cloudy[`${cover} ${soft}`] ??= sheet(256, (c, n) => {
+  const im = c.createImageData(n, n), all = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) all.push(fractal(x / 42 + 9, y / 42 + 3));
+  const edge = [...all].sort((a, b) => b - a)[Math.min(n * n - 1, Math.floor(cover * n * n))];
+  all.forEach((v, i) => im.data.set([255, 255, 255, cover >= .97 ? 215 : clamp((v - edge) * soft, 0, 215)], i * 4));
+  c.putImageData(im, 0, 0);
+});
+/** Whether a real radar picture has any rain on the part of it the map shows. */
+const wetFrames = {};
+const anyRain = (i) => wetFrames[i] ??= (() => { if (!radar[i].complete || !radar[i].naturalWidth) return null; const c = document.createElement('canvas'); c.width = c.height = 440; const g = c.getContext('2d'); g.drawImage(radar[i], 0, 0); const px = g.getImageData(44, 0, 352, 440).data; for (let k = 3; k < px.length; k += 4) if (px[k]) return true; return false; })();
+const radarNow = () => { const s = steps[on]; return s.frame == null ? null : show['Made-up rain'] ? madeUp : radar[s.frame].complete ? radar[s.frame] : null; };
+
+/** Height of the ground in feet at a spot in miles from the middle. */
+function groundAt(g, x, y) {
+  const u = clamp((x / g.radius + 1) / 2, 0, 1) * (g.n - 1), v = clamp((1 - y / g.radius) / 2, 0, 1) * (g.n - 1), i = Math.min(g.n - 2, Math.floor(u)), j = Math.min(g.n - 2, Math.floor(v)), a = u - i, b = v - j, h = (p, q) => g.ft[q * g.n + p] ?? 700;
+  return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b;
+}
+const LAND = [[300, [88, 122, 96]], [700, [118, 142, 104]], [1100, [158, 158, 116]], [1800, [166, 138, 106]], [3200, [186, 168, 150]], [5500, [232, 230, 226]]];
+const land = (ft) => { const k = LAND.findIndex(([a]) => ft < a); return k < 1 ? LAND[k < 0 ? 5 : 0][1] : mix(LAND[k - 1][1], LAND[k][1], (ft - LAND[k - 1][0]) / (LAND[k][0] - LAND[k - 1][0])); };
+
+// --- Where ---
+function fit(c) { const k = Math.min(2, devicePixelRatio || 1), b = c.getBoundingClientRect(), w = Math.round(b.width * k), h = Math.round(b.height * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, b.width, b.height); return [g, b.width, b.height]; }
+const relief = {};
+function reliefFor(night) { // light from the northwest, as on paper maps
+  return relief[night] ??= (() => { const W = 240, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), e = 1.3;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = (i / W - .5) * 120, y = (.5 - j / H) * 150, ft = groundAt(D.wide, x, y), slope = (groundAt(D.wide, x + e, y) - groundAt(D.wide, x - e, y)) - (groundAt(D.wide, x, y + e) - groundAt(D.wide, x, y - e)); let col = show.Terrain ? land(ft).map((v) => v * clamp(1 + slope / 900, .5, 1.45)) : [120, 140, 130]; if (night) col = mix(col, [16, 24, 58], .68); im.data.set([...col, 255], (j * W + i) * 4); }
+    g.putImageData(im, 0, 0); return c; })();
+}
+function label(g, text, x, y, { size = 13, align = 'left', color = '#fff', halo = '#0b1126cc' } = {}) { g.font = `${size}px Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif`; g.textAlign = align; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = halo; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); }
+function drawMap() {
+  const [g, W, H] = fit($('map')), s = steps[on], k = W / 120, X = (x) => W / 2 + x * k, Y = (y) => H / 2 - y * k, at = (lat, lon) => { const [x, y] = miles(lat, lon); return [X(x), Y(y)]; };
+  g.drawImage(reliefFor(s.night), 0, 0, W, H);
+  if (show.Grid) { const thin = () => { g.strokeStyle = '#ffffff4d'; g.lineWidth = 1; }; for (let a = 33.5; a <= 37; a += .5) { thin(); const y = at(a, D.lon)[1]; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); if (y > 20 && y < H - 30) label(g, `${a}° N`, 6, y - 4, { size: 12 }); } for (let o = -82; o <= -79.5; o += .5) { thin(); const x = at(D.lat, o)[0]; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); if (x > 30 && x < W - 40) label(g, `${-o}° W`, x + 4, H - 8, { size: 12 }); } }
+  const pic = show.Radar && radarNow();
+  if (pic) { const [cx, cy] = at(D.radar.lat, D.radar.lon), r = D.radar.miles * k; g.globalAlpha = .85; g.drawImage(pic, cx - r, cy - r, 2 * r, 2 * r); g.globalAlpha = 1; }
+  if (show.County && D.county) { g.strokeStyle = '#fff'; g.lineWidth = 2; for (const ring of D.county.outline) { g.beginPath(); ring.forEach(([a, o], i) => g[i ? 'lineTo' : 'moveTo'](...at(a, o))); g.closePath(); g.stroke(); } }
+  if (show.Towns) for (const c of D.cities) { const [x, y] = at(c.lat, c.lon); if (x < 8 || x > W - 8) continue; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); const right = x < W - 80; label(g, c.name, x + (right ? 6 : -6), y + 4, { align: right ? 'left' : 'right' }); }
+  g.strokeStyle = '#ffcc00'; g.lineWidth = 2.5; g.strokeRect(X(-BOX), Y(BOX), 2 * BOX * k, 2 * BOX * k);
+  g.beginPath(); g.arc(X(0), Y(0), 6, 0, 7); g.fillStyle = '#ffcc00'; g.fill(); g.strokeStyle = '#0b1126'; g.lineWidth = 2; g.stroke(); label(g, 'Charlotte', X(0) + 11, Y(0) + 5, { size: 16 });
+  if (show.Wind && s.from != null && s.mph) { const a = (s.from + 180) * RAD, L = 20 + 1.6 * s.mph, x = 40, y = 44; g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, 30, 0, 7); g.fillStyle = '#0b1126aa'; g.fill(); g.rotate(a); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, L / 2); g.lineTo(0, -L / 2); g.moveTo(-6, -L / 2 + 7); g.lineTo(0, -L / 2); g.lineTo(6, -L / 2 + 7); g.stroke(); g.restore(); label(g, `${s.mph} mph`, 76, 49, { size: 14 }); }
+}
+
+// --- Why: the block. One height scale for ground and sky, stretched most near the ground. ---
+const floor = Math.min(...D.near.ft.filter((v) => v != null)) - 20, TALL = 1.95;
+const up = (ft) => TALL * Math.pow(clamp((ft - floor) / (TOP - floor), 0, 1.2), .6);
+function drawBlock() {
+  const glass = document.documentElement.classList.contains('glass'), [g, W, H] = fit($('block')), s = steps[on], tilt = 24 * RAD, narrow = W < 420, S = Math.min(W / (narrow ? 3.45 : 3.12), H / 3.2), cx = W * (narrow ? .58 : .55), cy = H * .8, sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const depth = (x, y) => x * sin + y * cos, P = (x, y, z) => [cx + (x * cos - y * sin) * S, cy - z * Math.cos(tilt) * S - depth(x, y) * Math.sin(tilt) * S];
+  const line = (pts, color, width = 1, dash = []) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
+  const face = (pts, color) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.closePath(); g.fillStyle = color; g.fill(); };
+  /** Lays a picture flat at a height, its top edge to the north. */
+  const lay = (pic, sx, sy, sw, sh, z, alpha) => { const nw = P(-1, 1, z), ne = P(1, 1, z), sw_ = P(-1, -1, z); g.save(); g.transform(...ne.map((v, i) => (v - nw[i]) / sw), ...sw_.map((v, i) => (v - nw[i]) / sh), ...nw); g.globalAlpha = alpha; g.drawImage(pic, sx, sy, sw, sh, 0, 0, sw, sh); g.restore(); };
+  const day = document.documentElement.dataset.sky === 'day' && !glass, ink = day ? '#13233a' : '#f1f3fb', halo = glass ? '#000' : day ? '#c9dfeccc' : '#1c2341cc', faint = day ? '#13233a55' : '#ffffff55', text = (t, x, y, o = {}) => label(g, t, x, y, { color: ink, halo, ...o });
+  if (glass) { g.fillStyle = '#05070b'; g.fillRect(0, 0, W, H); }
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], far = corners.reduce((a, b) => (depth(...b) > depth(...a) ? b : a));
+  // Sun and moon, in their real directions.
+  const body = (az, alt, paint) => { if (alt < -1) return; const r = 1.34, a = az * RAD, [x, y] = P(Math.sin(a) * r, Math.cos(a) * r, .12 + 1.5 * Math.sin(Math.max(0, alt) * RAD)); paint(x, y); };
+  const drawSun = () => body(...s.sun, (x, y) => { const q = g.createRadialGradient(x, y, 4, x, y, 42); q.addColorStop(0, '#ffcc00aa'); q.addColorStop(1, '#ffcc0000'); g.fillStyle = q; g.beginPath(); g.arc(x, y, 42, 0, 7); g.fill(); g.beginPath(); g.arc(x, y, 14, 0, 7); g.fillStyle = '#ffcc00'; g.fill(); });
+  const drawMoon = () => body(s.moon[0], s.moon[1], (x, y) => { g.beginPath(); g.arc(x, y, 10, 0, 7); g.fillStyle = '#39415f'; g.fill(); g.beginPath(); g.arc(x, y, 10, -Math.PI / 2, Math.PI / 2); g.ellipse(x, y, 10 * Math.abs(1 - 2 * s.moon[2]), 10, 0, Math.PI / 2, -Math.PI / 2, s.moon[2] < .5); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(x, y, 10, 0, 7); g.strokeStyle = ink; g.lineWidth = 1; g.stroke(); });
+  const behind = (az) => depth(Math.sin(az * RAD), Math.cos(az * RAD)) > 0;
+  if (behind(s.sun[0])) drawSun(); if (behind(s.moon[0])) drawMoon();
+  // Back edges of the block and its height marks.
+  const top = up(TOP); for (const c of corners) if (c !== corners.reduce((a, b) => (depth(...b) < depth(...a) ? b : a))) line([P(...c, 0), P(...c, top)], faint);
+  line([...corners, corners[0]].map((c) => P(...c, top)), faint);
+  const left = corners.reduce((a, b) => (P(...b, 0)[0] < P(...a, 0)[0] ? b : a));
+  for (const ft of [1000, 2000, 5000, 10000, 20000, 30000]) { const [x, y] = P(...left, up(ft)); line([[x - 6, y], [x, y]], ink, 1.5); text(ft.toLocaleString('en-US') + (ft === 30000 ? ' ft' : ''), x - 9, y + 4, { align: 'right', size: 12 }); }
+
+  // Ground, far squares first, lit by the real sun.
+  const N = D.near.n, q = (i) => i / (N - 1) * 2 - 1, h = (i, j) => (show.Terrain ? D.near.ft[j * N + i] ?? 700 : 700), a = s.sun[0] * RAD, e = Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1);
+  const cells = []; for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) cells.push([depth(q(i), -q(j)), i, j]); cells.sort((m, n) => n[0] - m[0]);
+  for (const [, i, j] of cells) {
+    const A = h(i, j), B = h(i + 1, j), C = h(i + 1, j + 1), E = h(i, j + 1), dx = (B + C - A - E) / 2, dy = (A + B - C - E) / 2; // feet per square
+    const lit = s.night ? .5 : clamp(.62 + .5 * glow * (Math.sin(e) - (dx * Math.sin(a) + dy * Math.cos(a)) / 170 * Math.cos(e)), .32, 1.25);
+    let col = land((A + C) / 2).map((v) => v * lit); col = s.night ? mix(col, [22, 32, 74], .55) : mix([150, 110, 90], col, .55 + .45 * glow); if (show['Ground temperature'] !== false && s.night && s.ground < s.f - 2) col = mix(col, [70, 130, 220], .28);
+    const pts = [P(q(i), -q(j), up(A)), P(q(i + 1), -q(j), up(B)), P(q(i + 1), -q(j + 1), up(C)), P(q(i), -q(j + 1), up(E))]; face(pts, css(col)); line([...pts, pts[0]], css(col), .8);
+  }
+  for (const [side, get] of [[0, (t) => [q(t), -1, h(t, N - 1)]], [1, (t) => [1, -q(t), h(N - 1, t)]], [2, (t) => [q(t), 1, h(t, 0)]], [3, (t) => [-1, -q(t), h(0, t)]]]) { const mid = get(Math.floor(N / 2)); if (depth(mid[0], mid[1]) > 0) continue; const edge = Array.from({ length: N }, (_, t) => get(t)); face([...edge.map(([x, y, z]) => P(x, y, up(z))), ...edge.reverse().map(([x, y]) => P(x, y, -.07))], side % 2 ? '#5b4636' : '#6d5441'); }
+  const ground = (x, y) => up(show.Terrain ? groundAt(D.near, x * BOX, y * BOX) : 700);
+  if (show.County && D.county) { g.save(); for (const ring of D.county.outline) { g.beginPath(); let pen = false; for (const [la, lo] of ring) { const [x, y] = miles(la, lo).map((v) => v / BOX); if (Math.abs(x) > 1 || Math.abs(y) > 1) { pen = false; continue; } g[pen ? 'lineTo' : 'moveTo'](...P(x, y, ground(x, y) + .01)); pen = true; } g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } g.restore(); }
+  const spots = [[0, 0, 'Charlotte', '#ffcc00', .3]];
+  if (D.radio) spots.push([...miles(D.radio.lat, D.radio.lon).map((v) => v / BOX), `${D.radio.call} radio`, '#ffb65c', .26]);
+  for (const [x, y, name, color, tall] of spots.sort((m, n) => depth(n[0], n[1]) - depth(m[0], m[1]))) { if (Math.abs(x) > 1 || Math.abs(y) > 1) continue; const z = ground(x, y), b = P(x, y, z), t = P(x, y, z + tall); line([b, t], '#0b1126', 6); line([b, t], color, 3); g.beginPath(); g.arc(...t, 5, 0, 7); g.fillStyle = color; g.fill(); text(name, t[0] + 9, t[1] + 2, { size: 14, color: '#fff', halo: '#0b1126cc' }); }
+
+  // What the air is doing.
+  const base = show.Clouds && D.clouds ? D.clouds.layers : [], covered = s.cloud >= .7;
+  if (show.Wind && s.mph && s.from != null) { const d = (s.from + 180) * RAD, L = .1 + .013 * s.mph; for (const [x, y] of [[-.62, -.5], [.5, .55], [.62, -.45], [-.4, .62]]) { const z = ground(x, y) + .1, A = P(x - Math.sin(d) * L, y - Math.cos(d) * L, z), B = P(x + Math.sin(d) * L, y + Math.cos(d) * L, z), k = Math.atan2(B[1] - A[1], B[0] - A[0]); for (const [c, w] of [['#0b1126aa', 6], ['#fff', 3]]) line([A, B, [B[0] - 9 * Math.cos(k - .5), B[1] - 9 * Math.sin(k - .5)], B, [B[0] - 9 * Math.cos(k + .5), B[1] - 9 * Math.sin(k + .5)]], c, w); } }
+  if (s.night && show.Clouds) for (const [x, y] of [[-.2, -.72], [.28, -.2], [-.72, .1], [.74, .1], [.1, .5]]) { const z = ground(x, y) + .05, reach = covered ? .26 : .85 - .5 * s.cloud, pts = Array.from({ length: 25 }, (_, i) => { const p = P(x, y, z + reach * i / 24); return [p[0] + 4 * Math.sin(i * 1.05), p[1]]; }), t = pts.at(-1); line(pts, '#ff8a5c', 2.5); line([[t[0] - 5, t[1] + 7], t, [t[0] + 5, t[1] + 7]], '#ff8a5c', 2.5); }
+  if (s.fog) { const c = cloudSheet(.95, 700); for (let k = 0; k < 5; k++) lay(c, 0, 0, 256, 256, up(floor + 120) + .03 + k * .022, .24); }
+  const pic = show.Radar && radarNow(), RZ = up(10000);
+  if (pic) { const px = 440 / (2 * D.radar.miles), [ox, oy] = miles(D.radar.lat, D.radar.lon), size = 2 * BOX * px; if (show['Made-up rain']) for (let i = 0; i < 260; i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1, sx = Math.round(220 + (x * BOX - ox) * px), sy = Math.round(220 - (y * BOX - oy) * px); wet ??= madeUp.getContext('2d').getImageData(0, 0, 440, 440).data; if (!wet[(sy * 440 + sx) * 4 + 3]) continue; const z = ground(x, y), f = rand(i, 3) * .8; line([P(x, y, z + (RZ - z) * f), P(x, y, z + (RZ - z) * (f + .12))], '#9fd0ffcc', 1.5); } lay(pic, 220 + (-BOX - ox) * px, 220 - (BOX - oy) * px, size, size, RZ, .75); line([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map((c) => P(...c, RZ)), '#7fe0b0aa', 1.2); }
+  if (s.rain >= 50 && s.frame == null) for (let i = 0; i < 160; i++) { const x = rand(i, 5) * 2 - 1, y = rand(i, 6) * 2 - 1, z = ground(x, y), f = rand(i, 7) * .85; line([P(x, y, z + (RZ - z) * f), P(x, y, z + (RZ - z) * (f + .1))], '#9fd0ffbb', 1.5); }
+  const cover = Math.round(s.cloud * 20) / 20; if (cover > 0) base.slice(-1).forEach((c) => { for (let k = 0; k < 3; k++) lay(cloudSheet(cover), 0, 0, 256, 256, up(c.ft) + k * .025, s.night ? .3 : .42); });
+  if (!behind(s.sun[0])) drawSun(); if (!behind(s.moon[0])) drawMoon();
+  for (const [x, y, n] of [[0, 1.16, 'N'], [1.16, 0, 'E'], [0, -1.16, 'S'], [-1.16, 0, 'W']]) { const p = P(x, y, -.04); if (depth(x, y) < .5 && p[0] > P(...left, 0)[0] + 8) text(n, p[0], p[1] + 5, { align: 'center', size: 15 }); }
+  const hour = s.kind === 'day' ? s.day.slice(0, 3) : s.clock; if (glass) text(`${s.f}°`, 14, 44, { size: 42 }); if (glass) text(hour, W - 14, 38, { size: 28, align: 'right' });
+  $('block').setAttribute('aria-label', `A block of air over Charlotte, 40 miles wide and 30,000 feet tall. ${[...$('why').children].map((li) => li.textContent).join(' ')}`);
+}
+let wet;
+
+// --- Words ---
+function words() {
+  const s = steps[on], w = [], add = (b, t) => w.push([b, t]), c = D.clouds && D.clouds.layers.at(-1), feet = c && `${c.ft.toLocaleString('en-US')} ft`;
+  add('Cloud.', s.cloud === 0 ? 'None forecast.' : `${{ 0: '', .2: 'A little', .45: 'Some', .75: 'Most of the sky', .9: 'Most of the sky, with rain or showers around', 1: 'All of the sky' }[s.cloud] ?? 'Some'}. ${c ? (s.kind === 'now' || s.kind === 'past' ? `Measured at ${feet} over the airport at ${D.clouds.clock}.` : `Drawn at ${feet}, where it was last measured. The forecast doesn’t give a height.`) : ''}`);
+  if (s.night) add('Heat.', s.cloud >= .7 ? 'The ground gives off heat, and the clouds send most of it back.' : `The ground gives off heat and ${s.cloud <= .35 ? 'nothing stops it' : 'some cloud slows it'}. ${s.ground < s.f - 1 ? `The ground is near ${s.ground}°, colder than the air at ${s.f}°.` : 'Wind keeps the ground about as warm as the air.'}`);
+  else add('Sun.', `${Math.max(0, Math.round(s.sun[1]))}° up in the ${point(s.sun[0])}, ${s.cloud >= .7 ? 'mostly behind cloud' : 'warming the ground'}.`);
+  add('Wind.', s.mph < 1 ? 'None.' : `${s.mph} mph from the ${point(s.from)}${s.night ? (s.mph <= 5 ? ', too light to stir the cold air away' : s.mph >= 9 ? ', enough to mix in warmer air from above' : ', enough to stir the air a little') : ''}.`);
+  if (s.fog) add('Fog.', `It could form: the air is within ${Math.max(1, s.f - s.dew)}° of its dew point.`); else if (s.dew != null) add('Water.', `The air is ${s.f - s.dew}° above its dew point${s.f - s.dew > 15 ? ', so it’s dry' : ''}.`);
+  $('why').replaceChildren(...w.map(([b, t]) => { const li = el('li'); li.append(el('b', b), ' ' + t); return li; }));
+  $('moment').textContent = s.kind === 'now' ? `now, ${s.clock}` : s.kind === 'day' ? s.day : `${s.day} ${s.clock}`; $('f').textContent = `${s.f}°`; $('feels').textContent = s.feels != null && Math.abs(s.feels - s.f) >= 3 ? `feels like ${s.feels}°` : '';
+  $('words').textContent = `${s.summary}.${s.rain >= 5 ? ` ${s.rain}% chance of rain or snow.` : ''}`;
+  $('radar-note').textContent = !show.Radar ? '' : s.frame == null ? 'Radar only shows what has happened, so it’s blank in the future.' : show['Made-up rain'] ? 'This rain is made up, to show the layer.' : `Radar at ${s.clock}${{ true: '', false: ': no rain on this map' }[anyRain(s.frame)] ?? ''}.`;
+}
+function draw() { document.documentElement.dataset.sky = steps[on].night ? 'night' : 'day'; words(); drawMap(); drawBlock(); }
+function go(i) {
+  on = clamp(i, 0, steps.length - 1); [...$('time').children].forEach((n, k) => n.classList.toggle('on', k === on));
+  const t = $('time'); t.setAttribute('aria-valuemin', 0); t.setAttribute('aria-valuemax', steps.length - 1); t.setAttribute('aria-valuenow', on); draw(); $('scrub').value = on; $('scrub').setAttribute('aria-valuetext', `${$('moment').textContent}, ${steps[on].f}°`); t.setAttribute('aria-valuetext', `${$('moment').textContent}, ${steps[on].f}°`);
+}
+
+// --- Controls ---
+const temps = steps.filter((s) => s.kind !== 'past').map((s) => s.f), lo = Math.min(...temps), hi = Math.max(...temps);
+steps.forEach((s, i) => { const n = el('div', null, `step ${s.kind}${i && s.kind !== steps[i - 1].kind && s.kind !== 'now' ? ' first' : ''}`), bar = el('i'); if (s.kind !== 'past') bar.style.width = `${16 + 78 * (s.f - lo) / (hi - lo || 1)}%`; n.append(el('span', s.kind === 'past' ? '' : s.kind === 'now' ? 'Now' : s.kind === 'day' ? s.day.slice(0, 3) : s.clock.replace(':00', '')), bar, el('span', s.kind === 'past' ? '' : `${s.f}°`)); $('time').append(n); });
+const pick = (e) => { const rows = [...$('time').children], k = rows.findIndex((n) => e.clientY < n.getBoundingClientRect().bottom); go(k < 0 ? rows.length - 1 : k); };
+$('time').onpointerdown = (e) => { $('time').setPointerCapture(e.pointerId); pick(e); }; $('time').onpointermove = (e) => { if (e.buttons) pick(e); };
+$('scrub').max = steps.length - 1; $('scrub').oninput = () => go(+$('scrub').value);
+$('time').onkeydown = (e) => { const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); go(on + k); } else if (e.key === 'Home') { e.preventDefault(); go(NOW); } };
+for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Terrain') for (const k in relief) delete relief[k]; if (name === 'Made-up rain' && show[name] && steps[on].frame == null) go(NOW); draw(); }; $('layers').append(b); }
+let held = null; $('block').onpointerdown = (e) => { held = e.clientX; $('block').setPointerCapture(e.pointerId); }; $('block').onpointermove = (e) => { if (held == null) return; yaw -= (e.clientX - held) * .008; held = e.clientX; drawBlock(); }; $('block').onpointerup = $('block').onpointercancel = () => { held = null; };
+$('block').onkeydown = (e) => { const k = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (k) { yaw += k * .1; drawBlock(); } };
+const leave = () => { document.documentElement.classList.remove('glass'); draw(); }; $('glass').onclick = () => { document.documentElement.classList.add('glass'); scrollTo(0, 0); draw(); $('block').focus(); }; addEventListener('keydown', (e) => { if (e.key === 'Escape') leave(); }); $('block').ondblclick = () => { if (document.documentElement.classList.contains('glass')) leave(); };
+addEventListener('resize', draw);
+$('place').textContent = D.place;
+$('foot').textContent = `Saved ${D.takenText}. Weather and radio from NWS, radar from NOAA, ground heights from the Copernicus DEM through Open-Meteo. Heights in the block are stretched, most near the ground. The ground’s temperature and fog are wxr.fm’s own rough estimates. Radar is laid flat at 10,000 ft because it doesn’t come with a height.`;
+go(NOW);
+</script>
+</body>
+</html>
