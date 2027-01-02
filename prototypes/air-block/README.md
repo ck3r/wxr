@@ -58,7 +58,13 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 1. Start Looking Glass Bridge.
 2. From the repo, run `python prototypes/serve.py --open` and use the page it opens, in Chrome. Double-clicking `portrait.html`
    also works, with the saved afternoon and no planes. Both need the internet for three.js and Looking Glass's library.
-3. Click **Open on the Looking Glass**. If the window opens on the main screen, drag it to the Portrait and double-click it.
+3. Click **Open on the Looking Glass**. The first time, Chrome asks if the page may manage windows on all your displays; allow it.
+   The window opens on the Portrait, and your next click anywhere on the page fills the screen.
+
+Chrome allows one window action for each click, which is why it takes two. **Open it when this page loads** saves the first one,
+once you allow pop-ups for the page. Without the permission, or if no screen is named "LKG", a window opens on the main screen to
+drag over and click. The page sees each screen's name, size and position, and Bridge gives it the display's calibration and
+serial number. None of that is saved or sent anywhere.
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.
 Only the plane level with the glass is truly sharp, so all text sits on it, facing you, with a thin line back to the real

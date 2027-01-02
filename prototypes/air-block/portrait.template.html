@@ -16,7 +16,7 @@ label { display: grid; gap: 2px; color: #b3bad8; } label b { color: #f1f3fb; fon
 button { font: inherit; font-size: 15px; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; padding: 4px 11px; min-height: 40px; cursor: pointer; }
 #key:empty { display: none; } #key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; }
 button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
-#slot button { position: static !important; width: 100% !important; opacity: 1 !important; left: auto !important; background: #ffcc00 !important; color: #13233a !important; font: inherit !important; font-size: 17px !important; border: 0 !important; padding: 10px !important; }
+#show { width: 100%; background: #ffcc00; color: #13233a; font-size: 17px; border: 0; padding: 10px; } #show + p { margin-top: 8px; } .check { display: flex; align-items: center; gap: 8px; } .check input { width: 20px; height: 20px; flex: none; }
 :focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; } .soft { color: #b3bad8; font-size: 14px; }
 </style>
 </head>
@@ -24,6 +24,10 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
 <div id="glass"></div>
 <aside>
   <h1>Block of air <small id="moment"></small></h1>
+  <div><button id="show" type="button" disabled>Open on the Looking Glass</button>
+  <p class="soft" id="status" role="status">Loading the 3D libraries. This page needs the internet for them.</p></div>
+  <label class="check"><input type="checkbox" id="auto">Open it when this page loads</label>
+  <details class="soft"><summary>What this page can see</summary><p>To find your Looking Glass, Chrome asks if this page may manage windows on all your displays. If you allow it, the page can see each screen’s name, size and position. Looking Glass Bridge also tells it how to draw for your display, including its serial number. The page uses these only to open the window in the right place and draw the picture. It doesn’t save them or send them anywhere. It saves only the checkbox above, in this browser.</p><p>To take the permission back, use the icon beside the page’s address.</p></details>
   <label><span>Time: <b id="clock"></b></span><input type="range" id="time" min="0"></label>
   <label>Turn the block<input type="range" id="turn" min="-180" max="180" value="-28"></label>
   <div class="row" role="group" aria-label="View"><button id="side" type="button" aria-pressed="true">Side</button><button id="top" type="button" aria-pressed="false">Top down</button><button id="dome" type="button" aria-pressed="false">Dome</button><button id="combo" type="button" aria-pressed="false">Combo</button><button id="apart" type="button" aria-pressed="false">Exploded</button></div>
@@ -38,15 +42,12 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <div class="row" id="layers"></div>
   <div class="row"><button id="lean" type="button" aria-pressed="false">Preview leaning</button><button id="still" type="button" aria-pressed="false">Hold still</button></div>
   <p class="soft" id="thunder"></p>
-  <div id="slot"></div>
-  <p class="soft" id="status">Loading the 3D libraries. This page needs the internet for them.</p>
   <p class="soft" id="foot"></p>
 </aside>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { LookingGlassWebXRPolyfill, LookingGlassConfig as LKG } from 'https://unpkg.com/@lookingglass/webxr@0.6.0/dist/bundle/webxr.js';
 
 /*SHARED*/
@@ -502,9 +503,55 @@ for (const name of STACK) { const b = el('button', name); b.type = 'button'; b.o
 for (const id of VIEWS) $(id).onclick = () => look3(id); $('under').onclick = () => { under = !under; press('under', under); turn(); };
 const press = (id, v) => $(id).setAttribute('aria-pressed', v); press('still', still); $('lean').onclick = () => { leaning = !leaning; press('lean', leaning); }; $('still').onclick = () => { still = !still; press('still', still); };
 let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass').setPointerCapture(e.pointerId); }; $('glass').onpointermove = (e) => { if (held == null) return; yaw += (e.clientX - held) * .008; held = e.clientX; turn(); }; $('glass').onpointerup = $('glass').onpointercancel = () => { held = null; };
-const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
-const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
-renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
+// --- The Looking Glass window. Chrome allows one window action for each press, so the first opens it on the Portrait and the
+// next, anywhere on this page, fills the screen.
+const glass = { win: null, details: null, full: false, busy: false }, say = (t) => { $('status').textContent = t; }, portrait = () => glass.details?.screens.find((s) => /LKG|Looking Glass/i.test(s.label));
+const noBridge = () => (LKG.calibration.serial ? '' : ' Looking Glass Bridge isn’t answering, so the picture will look scrambled. Start Bridge, then come back to this page.');
+/** Finds the Looking Glass among the screens. Only asks Chrome for permission when `ask` is set, which is after a press. */
+async function findGlass(ask) {
+  if (!('getScreenDetails' in window)) return 'old'; if (!screen.isExtended) return 'missing';
+  if (!glass.details) {
+    const { state } = await navigator.permissions.query({ name: 'window-management' }).catch(() => ({ state: 'prompt' })); if (state !== 'granted' && !(ask && state === 'prompt')) return state;
+    try { glass.details = await window.getScreenDetails(); glass.details.addEventListener('screenschange', () => { if (!glass.win) idle(); }); } catch { return 'denied'; }
+  }
+  return portrait() ? 'found' : 'missing';
+}
+const ALONE = ' You can still open a window, drag it to the Looking Glass, and click it to fill the screen.';
+async function idle() {
+  const state = await findGlass(false); if (glass.win || glass.busy) return;
+  say({ found: `Looking Glass found.${noBridge()}`, missing: `No Looking Glass screen found. Check that it’s plugged in and that Windows extends your desktop onto it.${ALONE}`, denied: `Chrome isn’t letting this page see your screens. To change that, use the icon beside the page’s address.${ALONE}`, old: `This browser can’t tell which screen is the Looking Glass. Use Chrome or Edge.${ALONE}`, prompt: 'Chrome will ask if this page may manage windows on all your displays. That’s how it finds the Looking Glass.' }[state]);
+}
+/** Gives the picture one dot for each dot of the display. Bridge says how many there are, and may say so late. */
+function fitPicture() { const pic = LKG.lkgCanvas, k = glass.win?.devicePixelRatio, { screenW, screenH } = LKG.calibration; if (!pic || !k) return; if (pic.width !== screenW.value || pic.height !== screenH.value) { pic.width = screenW.value; pic.height = screenH.value; } pic.style.width = `${pic.width / k}px`; pic.style.height = `${pic.height / k}px`; }
+/** What to say about the window that's open. */
+function tell() { say((glass.full ? 'On the Looking Glass. Move your head to look around the block. These controls still work.' : glass.filled && portrait() ? 'The window is open but not full screen. Click it to fill the screen.' : portrait() ? 'The window is on your Looking Glass. Click anywhere on this page to fill the screen.' : 'The window is open. Drag it to the Looking Glass, then click it to fill the screen.') + noBridge()); }
+function fill() { if (glass.win && !glass.full) LKG.lkgCanvas?.requestFullscreen().catch(() => {}); }
+async function openGlass(alone) { // alone: the page is opening it by itself as it loads
+  if (glass.busy) return; if (glass.win) { renderer.xr.getSession()?.end(); return; }
+  glass.busy = true; if (!LKG.calibration.serial) LKG.syncCalibration(); let win = null;
+  try {
+    const state = await findGlass(!alone), s = portrait(); if (alone && state !== 'found') return;
+    win = window.open('', 'looking-glass', s ? `popup,left=${s.left},top=${s.top},width=${s.width},height=${s.height}` : 'popup,width=480,height=640');
+    if (!win) { glass.busy = false; say(alone ? 'Chrome stopped the window from opening by itself. Press the button, or allow pop-ups for this page with the icon in the address bar.' : `${state === 'found' ? 'Looking Glass found. ' : ''}Press the button once more to open the window.`); return 'blocked'; }
+    glass.win = win; glass.full = false; const doc = win.document; doc.body.replaceChildren(); doc.title = 'Block of air'; doc.body.style.cssText = 'margin:0;background:#000;overflow:hidden;cursor:none';
+    // The library would look for the screen and open a window itself, too late for Chrome to allow it. It gets this window instead.
+    const open_ = window.open, details_ = window.getScreenDetails; window.open = () => win; if (details_) window.getScreenDetails = async () => ({ screens: [] });
+    try { await renderer.xr.setSession(await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] })); for (let i = 0; i < 100 && LKG.lkgCanvas?.ownerDocument !== doc; i++) await new Promise((r) => setTimeout(r, 20)); } finally { window.open = open_; if (details_) window.getScreenDetails = details_; }
+    if (LKG.lkgCanvas?.ownerDocument !== doc) throw new Error('the picture never reached the window'); fitPicture(); doc.title = 'Block of air';
+    const hint = doc.createElement('p'); hint.textContent = s ? 'Click the block’s page to fill this screen' : 'Drag this to the Looking Glass, then click it'; hint.style.cssText = 'position:fixed;inset:35% 8% auto;margin:0;padding:24px;border-radius:12px;background:#000d;color:#fff;font:600 34px/1.3 system-ui,sans-serif;text-align:center'; doc.body.append(hint);
+    win.addEventListener('click', fill); win.addEventListener('message', (e) => { if (e.source === window && e.data === 'fill') fill(); });
+    doc.addEventListener('fullscreenchange', () => { glass.full = !!doc.fullscreenElement; if (glass.full) glass.filled = true; tell(); });
+    glass.filled = !s; tell();
+  } catch (e) { console.warn('looking glass:', e); glass.win = null; win?.close(); say('The Looking Glass window couldn’t be opened. Reload the page and try again.'); }
+  finally { glass.busy = false; if (alone) passOn({ target: document.body }); $('show').textContent = glass.win ? 'Close on the Looking Glass' : 'Open on the Looking Glass'; }
+}
+// Passes this page's click on to the Looking Glass window, which needs one to go full screen. Only until it has filled once, so Esc there sticks.
+const passOn = (e) => { if (!glass.win || glass.busy || glass.filled || $('show').contains(e.target) || !navigator.userActivation?.isActive) return; try { glass.win.postMessage('fill', { targetOrigin: '/', delegate: 'fullscreen' }); } catch (err) { console.warn('looking glass:', err); } };
+document.addEventListener('click', passOn, true); document.addEventListener('keyup', passOn, true); addEventListener('pagehide', () => glass.win?.close());
+renderer.xr.addEventListener('sessionend', () => { glass.win = null; glass.full = false; $('show').textContent = 'Open on the Looking Glass'; idle(); resize(); });
+LKG.addEventListener('on-config-changed', (() => { let had = ''; return () => { const now = LKG.calibration.serial; if (now !== had) { had = now; if (glass.win && !glass.busy) { fitPicture(); tell(); } else idle(); } }; })());
+addEventListener('focus', () => { if (!LKG.calibration.serial) LKG.syncCalibration(); });
+$('show').disabled = false; $('show').onclick = () => openGlass(false); try { $('auto').checked = localStorage.getItem('block-opens-itself') === '1'; } catch {} $('auto').onchange = () => { try { if ($('auto').checked) localStorage.setItem('block-opens-itself', '1'); else localStorage.removeItem('block-opens-itself'); } catch {} };
 $('foot').textContent = `Weather is from the National Weather Service, and radar from NOAA. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured at the airport, or 20,000 ft if it saw none. The storm’s rain and lightning are made up. City lights are drawn from where people live (2020 Census) and the main roads, not measured. Planes are live from adsb.lol (ODbL). Rain paths follow the ground heights alone, and the divide is from USGS. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
@@ -526,8 +573,8 @@ function frame(ms) {
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { SHEET, chosen, pull: (v) => { $('pull').value = v * 100; apart = apartTo = v; draw(); turn(); }, tick, weather, get sky() { return sky; }, get on() { return on; }, radar, fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; apart = apartTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
-explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame); radio(); setInterval(tick, 20000); weather();
+window.wxrTest = { glass, LKG, SHEET, chosen, pull: (v) => { $('pull').value = v * 100; apart = apartTo = v; draw(); turn(); }, tick, weather, get sky() { return sky; }, get on() { return on; }, radar, fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; apart = apartTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
+explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame); radio(); setInterval(tick, 20000); weather(); idle().then(() => $('auto').checked && openGlass(true));
 </script>
 </body>
 </html>
