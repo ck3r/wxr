@@ -14,6 +14,7 @@ h1 { font-size: 30px; line-height: 1.1; } h1 small { display: block; font-size: 
 label { display: grid; gap: 2px; color: #b3bad8; } label b { color: #f1f3fb; font-weight: 400; } input { width: 100%; height: 28px; accent-color: #ffcc00; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; }
 button { font: inherit; font-size: 15px; color: inherit; background: none; border: 1px solid currentColor; border-radius: 4px; padding: 4px 11px; min-height: 40px; cursor: pointer; }
+#key:empty { display: none; } #key i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; }
 button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
 #slot button { position: static !important; width: 100% !important; opacity: 1 !important; left: auto !important; background: #ffcc00 !important; color: #13233a !important; font: inherit !important; font-size: 17px !important; border: 0 !important; padding: 10px !important; }
 :focus-visible { outline: 3px solid #ffcc00; outline-offset: 2px; } .soft { color: #b3bad8; font-size: 14px; }
@@ -25,6 +26,9 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <h1>Block of air <small id="moment"></small></h1>
   <label><span>Time: <b id="clock"></b></span><input type="range" id="time" min="0"></label>
   <label>Turn the block<input type="range" id="turn" min="-180" max="180" value="-28"></label>
+  <div class="row" role="group" aria-label="View"><button id="tipped" type="button" aria-pressed="false">Top down</button><button id="under" type="button" aria-pressed="true">Underground</button></div>
+  <div><p>Ground</p><div class="row" id="grounds" role="group" aria-label="Ground"></div></div>
+  <div id="key" class="soft"></div>
   <label>Depth <input type="range" id="depth" min="0.3" max="1.6" step="0.01" value="1.06"></label>
   <div class="row" id="layers"></div>
   <div class="row"><button id="lean" type="button" aria-pressed="false">Preview leaning</button><button id="still" type="button" aria-pressed="false">Hold still</button></div>
@@ -48,8 +52,12 @@ const MID = 1.05, DIAM = 4.6692536723687805, FOV = 48, TILT = 18 * RAD, CONE = 2
 Object.assign(LKG, { targetX: 0, targetY: MID, targetZ: 0, targetDiam: DIAM, fovy: FOV * RAD, trackballX: 0, trackballY: .01, depthiness: 1.06 });
 new LookingGlassWebXRPolyfill();
 
+const G = /*GROUND*/null;
+// The measured heights are 0.8 miles apart. This draws a smooth surface through them (Catmull-Rom), without adding detail.
+const M = 301, near = { radius: BOX, n: M, ft: (() => { const n = D.near.n, src = D.near.ft, low = Math.min(...src), out = new Float32Array(M * M), w = (t) => [-.5 * t + t * t - .5 * t ** 3, 1 - 2.5 * t * t + 1.5 * t ** 3, .5 * t + 2 * t * t - 1.5 * t ** 3, -.5 * t * t + .5 * t ** 3], c = (v) => clamp(v, 0, n - 1);
+  for (let j = 0; j < M; j++) { const v = j / (M - 1) * (n - 1), b = Math.min(n - 2, Math.floor(v)), wv = w(v - b); for (let i = 0; i < M; i++) { const u = i / (M - 1) * (n - 1), a = Math.min(n - 2, Math.floor(u)), wu = w(u - a); let h = 0; for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += wv[q] * wu[p] * src[c(b + q - 1) * n + c(a + p - 1)]; out[j * M + i] = Math.max(low, h); } } return out; })() };
 const TALL = 2.3, floor = Math.min(...D.near.ft) - 20, up = (ft) => TALL * Math.pow(clamp((ft - floor) / (TOP - floor), 0, 1.2), .6);
-const ground = (x, y) => up(groundAt(D.near, x * BOX, y * BOX)), V = (x, y, z) => new THREE.Vector3(x, z, -y); // east, north, up
+const ground = (x, y) => up(groundAt(near, x * BOX, y * BOX)), V = (x, y, z) => new THREE.Vector3(x, z, -y); // east, north, up
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.xr.enabled = true; $('glass').append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, .75, 1, 60), FAR = DIAM / 2 / Math.tan(FOV / 2 * RAD);
 const tilted = new THREE.Group(), block = new THREE.Group(); tilted.rotation.x = TILT; tilted.scale.setScalar(.88); tilted.position.set(.13, .08, 0); // leaves room at the left for the height marks
@@ -57,25 +65,58 @@ const tilted = new THREE.Group(), block = new THREE.Group(); tilted.rotation.x =
 const flat = (color, more) => new THREE.MeshBasicMaterial({ color, ...more }), add = (geo, mat, order = 0, to = block) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; to.add(m); return m; };
 const tube = (pts, r, n = pts.length * 2) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), n, r, 6);
 
-// --- Ground, with its colors worked out as in the flat mockup ---
-const N = D.near.n, q = (i) => i / (N - 1) * 2 - 1, land3 = new THREE.PlaneGeometry(2, 2, N - 1, N - 1);
-for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = V(q(i), -q(j), up(D.near.ft[j * N + i])); land3.attributes.position.setXYZ(j * N + i, p.x, p.y, p.z); }
-land3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3)); add(land3, new THREE.MeshBasicMaterial({ vertexColors: true }));
-const sides = []; for (const at of [(t) => [q(t), -1], (t) => [1, q(t)], (t) => [-q(t), 1], (t) => [-1, -q(t)]]) { const g = new THREE.PlaneGeometry(1, 1, N - 1, 1); for (let t = 0; t < N; t++) { const [x, y] = at(t), a = V(x, y, ground(x, y)), b = V(x, y, -.09); g.attributes.position.setXYZ(t, a.x, a.y, a.z); g.attributes.position.setXYZ(N + t, b.x, b.y, b.z); } sides.push(g); }
-add(mergeGeometries([sides[0], sides[2]]), flat('#6d5441', { side: 2 })); add(mergeGeometries([sides[1], sides[3]]), flat('#5b4636', { side: 2 }));
+// --- Maps of the ground, each painted once as a picture and laid over the hills ---
+const PX = 1536, toPx = ([la, lo]) => { const [x, y] = miles(la, lo); return [(x / BOX + 1) / 2 * PX, (1 - y / BOX) / 2 * PX]; }, rgb = (c) => `rgb(${c.map(Math.round)})`;
+const trace = (g, line, close) => { line.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...toPx(p))); if (close) g.closePath(); };
+const ROCKS = [['Granite', [222, 150, 138], 'melted rock that cooled slowly, deep down', /granite|syenite/], ['Gabbro and diorite', [96, 124, 108], 'darker, heavier melted rock', /gabbro|diorite/], ['Old volcanic rock', [176, 128, 178], 'ash and lava from ancient islands', /volcanic|dacite|rhyolite/], ['Slate', [128, 150, 190], 'once mud on a sea floor', /slate|argillite/], ['Schist and quartzite', [214, 186, 112], 'mud and sand, squeezed and heated', /./]];
+const rockOf = (shape) => ROCKS.find(([, , , test]) => test.test(shape.lith.split('}')[0]));
+const washed = (g, color, line = 1) => { g.fillStyle = g.strokeStyle = color; g.lineJoin = g.lineCap = 'round'; for (const w of G.water) { g.beginPath(); for (const ring of w.rings) trace(g, ring, false); g.fill('evenodd'); } g.lineWidth = line; g.beginPath(); for (const l of G.rivers) trace(g, l); g.stroke(); };
+const streets = (g, kinds) => { g.lineJoin = g.lineCap = 'round'; for (const pass of [0, 1]) for (const [k, casing, color, w] of kinds) { g.beginPath(); for (const l of G.roads) if (l.k === k) trace(g, l.line); g.strokeStyle = pass ? color : casing; g.lineWidth = pass ? w : w + 3; g.stroke(); } };
+/** Lines of equal height, traced square by square. */
+function contours(g, every, style) { for (let level = Math.ceil(Math.min(...D.near.ft) / every) * every; level < 1300; level += every) { g.beginPath(); for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const h = [near.ft[j * M + i], near.ft[j * M + i + 1], near.ft[(j + 1) * M + i + 1], near.ft[(j + 1) * M + i]], at = []; for (let e = 0; e < 4; e++) { const a = h[e], b = h[(e + 1) % 4]; if ((a < level) !== (b < level)) { const t = (level - a) / (b - a), [x1, y1] = [[0, 0], [1, 0], [1, 1], [0, 1]][e], [x2, y2] = [[1, 0], [1, 1], [0, 1], [0, 0]][e]; at.push([(i + x1 + (x2 - x1) * t) / (M - 1) * PX, (j + y1 + (y2 - y1) * t) / (M - 1) * PX]); } } for (let k = 0; k + 1 < at.length; k += 2) { g.moveTo(...at[k]); g.lineTo(...at[k + 1]); } } style(g, level); g.stroke(); } }
+const heights = (g, color) => { const c = sheet(M, (q, n) => { const im = q.createImageData(n, n); for (let i = 0; i < n * n; i++) im.data.set([...color(near.ft[i]), 255], i * 4); q.putImageData(im, 0, 0); }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, PX, PX); };
+const GROUNDS = {
+  Land: (g) => { heights(g, land); washed(g, '#4f86a8', 2); },
+  Topo: (g) => { heights(g, (ft) => mix([206, 220, 176], [244, 236, 214], clamp((ft - 480) / 420, 0, 1))); washed(g, '#7fb4d6', 2.5); streets(g, [['t', '#ffffff00', '#9b4a3c', 2], ['m', '#ffffff00', '#9b2f2a', 3.5]]); contours(g, 50, (q, l) => { q.strokeStyle = l % 250 ? '#a5703f' : '#7c4a1e'; q.lineWidth = l % 250 ? 1.6 : 3.6; }); },
+  Particles: (g) => { g.fillStyle = '#080c18'; g.fillRect(0, 0, PX, PX); },
+  Roads: (g) => { g.fillStyle = '#ebe7dc'; g.fillRect(0, 0, PX, PX); washed(g, '#8fc1de', 3); streets(g, [['p', '#b9b2a2', '#ffffff', 3], ['t', '#b98a2e', '#ffd766', 5], ['m', '#a8481f', '#f08a4b', 8]]); },
+  Rock: (g) => { g.fillStyle = '#9a9a92'; g.fillRect(0, 0, PX, PX); for (const s of G.rock) { const [, c] = rockOf(s); g.beginPath(); for (const poly of s.polys) for (const ring of poly) trace(g, ring, true); g.fillStyle = rgb(c); g.fill('evenodd'); g.strokeStyle = '#2b2530'; g.lineWidth = 2.5; g.stroke(); } },
+};
+const maps = {}, painted = (name) => maps[name] ??= (() => { const c = sheet(PX, GROUNDS[name]), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
+let surface = 'Land';
+
+// --- The ground itself ---
+const N = 101, q = (i) => i / (N - 1) * 2 - 1, land3 = new THREE.PlaneGeometry(2, 2, N - 1, N - 1), hAt = (i, j) => near.ft[clamp(j, 0, N - 1) * 3 * M + clamp(i, 0, N - 1) * 3];
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = V(q(i), -q(j), up(hAt(i, j))); land3.attributes.position.setXYZ(j * N + i, p.x, p.y, p.z); }
+land3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3)); const landMat = new THREE.MeshBasicMaterial({ vertexColors: true }); add(land3, landMat);
+/** The surface picture is multiplied by this: sunlight on the slopes, or the blue of night, bluer still where the ground is colder than the air. */
 function paint(s) {
-  const a = s.sun[0] * RAD, e = Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), c = new THREE.Color(), h = (i, j) => D.near.ft[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)];
+  const flatMap = surface === 'Roads', paper = tip > .5, a = (paper ? 315 : s.sun[0]) * RAD, e = paper ? 42 * RAD : Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), frost = s.night && s.ground < s.f - 2, dark = frost ? [.36, .52, .92] : [.4, .46, .72], c = new THREE.Color();
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const dx = (h(i + 1, j) - h(i - 1, j)) / 2, dy = (h(i, j - 1) - h(i, j + 1)) / 2, lit = s.night ? .5 : clamp(.62 + .5 * glow * (Math.sin(e) - (dx * Math.sin(a) + dy * Math.cos(a)) / 170 * Math.cos(e)), .32, 1.25);
-    let col = land(h(i, j)).map((v) => v * lit); col = s.night ? mix(col, [32, 44, 92], .55) : mix([150, 110, 90], col, .55 + .45 * glow); if (s.night && s.ground < s.f - 2) col = mix(col, [70, 130, 220], .28);
-    c.setRGB(...col.map((v) => Math.min(1, v / 255)), THREE.SRGBColorSpace); land3.attributes.color.setXYZ(j * N + i, c.r, c.g, c.b);
+    const dx = (hAt(i + 1, j) - hAt(i - 1, j)) * 1.02, dy = (hAt(i, j - 1) - hAt(i, j + 1)) * 1.02, slope = (dx * Math.sin(a) + dy * Math.cos(a)) / 170;
+    let v = paper ? clamp(.93 - .4 * slope, .35, 1.25) : s.night ? 1 : clamp(.62 + .5 * glow * (Math.sin(e) - slope * Math.cos(e)), .32, 1.25) * 1.12; if (flatMap) v = mix([1], [v], .45)[0];
+    const t = s.night ? dark : mix([1.02, .8, .66], [1, 1, 1], .4 + .6 * glow); c.setRGB(...t.map((x) => Math.min(1.25, x * v)), THREE.SRGBColorSpace); land3.attributes.color.setXYZ(j * N + i, c.r, c.g, c.b);
   }
   land3.attributes.color.needsUpdate = true;
 }
+// Particles: one small bead for each spot on the land, colored by height.
+const BEADS = 110, beads = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.01), flat('#fff'), BEADS * BEADS), RAMP = [[450, [64, 120, 255]], [600, [54, 214, 226]], [720, [140, 240, 130]], [840, [255, 222, 90]], [1000, [255, 140, 80]], [1250, [255, 250, 245]]];
+{ const m4 = new THREE.Matrix4(), c = new THREE.Color(); for (let k = 0; k < BEADS * BEADS; k++) { const x = ((k % BEADS) + .5 + (rand(k, 1) - .5) * .8) / BEADS * 2 - 1, y = (Math.floor(k / BEADS) + .5 + (rand(k, 2) - .5) * .8) / BEADS * 2 - 1, ft = groundAt(near, x * BOX, y * BOX), i = clamp(RAMP.findIndex(([h]) => ft < h), 1, 5) || 5, [h0, c0] = RAMP[i - 1], [h1, c1] = RAMP[i], p = V(x, y, up(ft) + .02); beads.setMatrixAt(k, m4.makeTranslation(p.x, p.y, p.z)); beads.setColorAt(k, c.setRGB(...mix(c0, c1, clamp((ft - h0) / (h1 - h0), 0, 1)).map((v) => v / 255), THREE.SRGBColorSpace)); } beads.frustumCulled = false; block.add(beads); }
+
+// --- Under the ground: cut walls. Depth has its own stretched scale, down to just past the bottom of the crust. ---
+const DEEP = .55, MOHO = 23, down = (mi) => DEEP * Math.pow(clamp(mi / 30, 0, 1), .35), SOIL = 100 / 5280, sides = [(t) => [q(t), -1], (t) => [1, q(t)], (t) => [-q(t), 1], (t) => [-1, -q(t)]];
+const rockPx = (() => { const d = sheet(PX, GROUNDS.Rock).getContext('2d').getImageData(0, 0, PX, PX).data; return (x, y) => { const i = clamp(Math.round((x + 1) / 2 * PX), 4, PX - 5), j = clamp(Math.round((1 - y) / 2 * PX), 4, PX - 5); return d.slice((j * PX + i) * 4, (j * PX + i) * 4 + 3); }; })();
+const HI = .45, wallPic = (at, shade) => { const c = document.createElement('canvas'), W = 768, H = 512, g = c.getContext('2d'); c.width = W; c.height = H; const Y = (z) => (HI - z) / (HI + DEEP) * H, tone = (v, k = 1) => rgb([...v].map((x) => x * shade * k));
+  for (let px = 0; px < W; px++) { const [x, y] = at(px / (W - 1) * (N - 1)), z = ground(x, y), rock = rockPx(x, y), f = g.createLinearGradient(0, Y(z), 0, H); f.addColorStop(0, tone(rock)); f.addColorStop(.38, tone(rock, .78)); f.addColorStop(.62, tone([104, 96, 104])); f.addColorStop(1, tone([64, 58, 72])); g.fillStyle = f; g.fillRect(px, 0, 1.5, H); g.fillStyle = tone([178, 84, 48]); g.fillRect(px, Y(z) - 2, 1.5, Y(z - down(SOIL) * .55) - Y(z) + 2); }
+  const m = g.createLinearGradient(0, Y(-down(MOHO)), 0, H); m.addColorStop(0, tone([196, 96, 40])); m.addColorStop(1, tone([240, 150, 60])); g.fillStyle = m; g.fillRect(0, Y(-down(MOHO)), W, H);
+  g.strokeStyle = '#ffffff55'; g.lineWidth = 2; g.setLineDash([10, 8]); for (const mi of [1, 10]) { g.beginPath(); g.moveTo(0, Y(-down(mi))); g.lineTo(W, Y(-down(mi))); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const walls = sides.map((at, k) => { const g = new THREE.PlaneGeometry(1, 1, N - 1, 1); for (let t = 0; t < N; t++) { const [x, y] = at(t), a = V(x, y, ground(x, y)), b = V(x, y, -DEEP); g.attributes.position.setXYZ(t, a.x, a.y, a.z); g.attributes.position.setXYZ(N + t, b.x, b.y, b.z); g.attributes.uv.setXY(t, t / (N - 1), (a.y + DEEP) / (HI + DEEP)); g.attributes.uv.setXY(N + t, t / (N - 1), 0); } return add(g, new THREE.MeshBasicMaterial({ map: wallPic(at, k % 2 ? .82 : 1), side: 2 })); });
+const setWalls = (deep) => walls.forEach((m) => { const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv; for (let t = 0; t < N; t++) { p.setY(N + t, deep ? -DEEP : -.06); uv.setY(N + t, deep ? 0 : (DEEP - .06) / (HI + DEEP)); } p.needsUpdate = uv.needsUpdate = true; });
+let tip = 0, under = true; // tip: 0 looks at the block from the side, 1 from straight above
 
 // --- Frame, county line, posts ---
 const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], top = up(TOP);
-add(mergeGeometries(corners.flatMap((c, i) => [tube([V(...c, 0), V(...c, top)], .005, 1), tube([V(...c, top), V(...corners[(i + 1) % 4], top)], .005, 1)])), flat('#8d96b8'));
+const cage = add(mergeGeometries(corners.flatMap((c, i) => [tube([V(...c, 0), V(...c, top)], .005, 1), tube([V(...c, top), V(...corners[(i + 1) % 4], top)], .005, 1)])), flat('#8d96b8'));
 const runs = []; for (const ring of D.county.outline) { let run = []; for (const [la, lo] of ring) { const [x, y] = miles(la, lo).map((v) => v / BOX); if (Math.abs(x) > 1 || Math.abs(y) > 1) { if (run.length > 1) runs.push(run); run = []; } else run.push(V(x, y, ground(x, y) + .012)); } if (run.length > 1) runs.push(run); }
 const county = add(mergeGeometries(runs.map((r) => tube(r, .009))), flat('#ffffff'));
 const words3 = []; // labels turn to face you and ignore the block's tilt
@@ -84,18 +125,23 @@ function sign(text, size, color = '#fff', align = 0) {
   m.say = (t) => { if (m.said === t) return; m.said = t; g.font = font; c.width = Math.ceil(g.measureText(t).width) + 32; c.height = 128; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#05070b'; g.strokeText(t, 16, 68); g.fillStyle = color; g.fillText(t, 16, 68); m.material.map?.dispose(); m.material.map = new THREE.CanvasTexture(c); m.material.map.colorSpace = THREE.SRGBColorSpace; m.material.needsUpdate = true; m.scale.set(size * c.width / c.height, size, 1); };
   m.say(text); return m;
 }
-const post = (x, y, name, color, tall) => { const z = ground(x, y); add(tube([V(x, y, z), V(x, y, z + tall)], .016, 1), flat(color)); add(new THREE.SphereGeometry(.045, 16, 12), flat(color)).position.copy(V(x, y, z + tall)); const t = sign(name, .17); t.position.copy(V(x, y, z + tall + .11)); t.center.set(.5, .5); block.add(t); };
+const posts = [], post = (x, y, name, color, tall) => { const z = ground(x, y); add(tube([V(x, y, z), V(x, y, z + tall)], .016, 1), flat(color)); add(new THREE.SphereGeometry(.045, 16, 12), flat(color)).position.copy(V(x, y, z + tall)); const t = sign(name, .17); t.position.copy(V(x, y, z + tall + .11)); t.center.set(.5, .5); t.wide = t.scale.x; block.add(t); posts.push(t); };
+const townSigns = G.towns.filter((t) => t.people >= 20000 && t.name !== 'Charlotte').map((t) => { const [x, y] = miles(t.lat, t.lon).map((v) => v / BOX); if (Math.max(Math.abs(x), Math.abs(y)) > .96) return null; const m = sign(t.name, .11, '#fff', .5); m.position.copy(V(x, y, ground(x, y) + .07)); block.add(m); return m; }).filter(Boolean);
 post(0, 0, 'Charlotte', '#ffcc00', .34); if (D.radio) { const [x, y] = miles(D.radio.lat, D.radio.lon).map((v) => v / BOX); if (Math.abs(x) < 1 && Math.abs(y) < 1) post(x, y, D.radio.call, '#ffb65c', .3); }
 const compass = [['N', 0, 1.13], ['E', 1.13, 0], ['S', 0, -1.13], ['W', -1.13, 0]].map(([t, x, y]) => { const m = sign(t, .17, '#b3bad8', .5); m.position.copy(V(x, y, 0)); block.add(m); return [m, x, y]; });
 const marks = [1000, 2000, 5000, 10000, 20000, 30000].map((ft) => { const m = sign(ft.toLocaleString('en-US') + (ft === 30000 ? ' ft' : ''), .125, '#fff', 1); block.add(m); return [m, ft]; });
-const big = sign('', .62), clock = sign('', .34, '#fff', 1); big.position.set(-1.62, -.88, 0); clock.position.set(1.62, -.9, 0); scene.add(big, clock);
+const deepMarks = [[1, '1 mile down'], [10, '10'], [MOHO, '23, mantle']].map(([mi, t]) => { const m = sign(t, .105, '#ffcf9e', 1); block.add(m); return [m, mi]; });
+const big = sign('', .5), clock = sign('', .28, '#fff', 1); big.position.set(-1.66, 3.06, 0); clock.position.set(1.66, 3.06, 0); scene.add(big, clock);
 
 // --- Air ---
+let RZ = up(10000);
 const texture = (pic) => { const t = new THREE.CanvasTexture(pic); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const sheetAt = (z, order, opacity) => { const m = add(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity, depthWrite: false, side: 2 }), order); m.position.y = z; return m; };
-const fog = Array.from({ length: 6 }, (_, k) => sheetAt(up(floor + 120) + .05 + k * .03, 1 + k * .1, .22)), clouds = Array.from({ length: 5 }, (_, k) => sheetAt(0, 8 + k * .1, .3)), RZ = up(10000), rainSheet = sheetAt(RZ, 6, .8), fogPic = texture(cloudSheet(.95, 700)), cloudPics = {}, rainPics = {};
+const fog = Array.from({ length: 6 }, (_, k) => sheetAt(up(floor + 120) + .05 + k * .03, 1 + k * .1, .22)), clouds = Array.from({ length: 5 }, (_, k) => sheetAt(0, 8 + k * .1, .3)), rainSheet = sheetAt(0, 6, .8), fogPic = texture(cloudSheet(.95, 700)), cloudPics = {}, rainPics = {};
 fog.forEach((m) => { m.material.map = fogPic; });
-const edge = add(mergeGeometries(corners.map((c, i) => tube([V(...c, RZ), V(...corners[(i + 1) % 4], RZ)], .005, 1))), flat('#7fe0b0'));
+const edge = add(mergeGeometries(corners.map((c, i) => tube([V(...c, 0), V(...corners[(i + 1) % 4], 0)], .005, 1))), flat('#7fe0b0')), shade = sheetAt(0, .5, .3); shade.material.color.set('#0b1020');
+const feather = new THREE.CanvasTexture(sheet(128, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); g.filter = 'blur(7px)'; g.fillStyle = '#fff'; g.fillRect(13, 13, 102, 102); })); for (const m of [...clouds, shade]) m.material.alphaMap = feather; // no hard square edge
+const shadePics = {};
 { const k = D.radar.miles, [ox, oy] = miles(D.radar.lat, D.radar.lon), uv = rainSheet.geometry.attributes.uv, p = rainSheet.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ((p.getX(i) * BOX - ox) / k + 1) / 2, ((-p.getZ(i) * BOX - oy) / k + 1) / 2); }
 const arrows = new THREE.Group(); block.add(arrows); const arrowGeo = mergeGeometries([new THREE.CylinderGeometry(.016, .016, .7, 8).translate(0, -.15, 0), new THREE.ConeGeometry(.05, .3, 12).translate(0, .35, 0)]).rotateX(-Math.PI / 2);
 for (let i = 0; i < 12; i++) add(arrowGeo, flat('#fff'), 0, arrows);
@@ -104,28 +150,48 @@ const DROPS = 220, drops = new THREE.InstancedMesh(new THREE.BoxGeometry(.008, .
 const sunBall = add(new THREE.SphereGeometry(.11, 24, 16), flat('#ffcc00')), halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(sheet(128, (c) => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, '#ffcc00aa'); g.addColorStop(1, '#ffcc0000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); })), transparent: true, depthWrite: false })); halo.scale.setScalar(.6); sunBall.add(halo);
 const moonBall = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, alphaTest: .5 })); moonBall.scale.setScalar(.2); block.add(moonBall);
 const moonPic = (lit) => texture(sheet(128, (g) => { g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fillStyle = '#39415f'; g.fill(); g.beginPath(); g.arc(64, 64, 60, -Math.PI / 2, Math.PI / 2); g.ellipse(64, 64, 60 * Math.abs(1 - 2 * lit), 60, 0, Math.PI / 2, -Math.PI / 2, lit < .5); g.fillStyle = '#fff'; g.fill(); }));
-const body = (m, [az, alt]) => { m.visible = alt > -1; m.position.copy(V(Math.sin(az * RAD) * 1.15, Math.cos(az * RAD) * 1.15, .2 + 1.9 * Math.sin(Math.max(0, alt) * RAD))); };
+// The sun and moon ride an arch from east to west, a third of the way in from the south edge. It clears the block's lid,
+// so they never cover the ground. Where they are along it is real; the arch's height isn't. Light still falls from the true direction.
+const ARCH = { y: -1 / 3, wide: 1.24, tall: 2.72 }, onArch = (a) => { const c = Math.cos(a), s = Math.sin(a), k = (Math.abs(c) ** 4 + Math.abs(s) ** 4) ** -.25; return V(ARCH.wide * c * k, ARCH.y, ARCH.tall * s * k); };
+const arch = add(tube(Array.from({ length: 49 }, (_, i) => onArch(i / 48 * Math.PI)), .004, 120), flat('#ffcc00', { transparent: true, opacity: .35 }));
+const body = (m, [az, alt]) => { const up_ = Math.sin(alt * RAD), east = Math.cos(alt * RAD) * Math.sin(az * RAD); m.visible = alt > -.8 && tip < .5; m.position.copy(onArch(Math.atan2(Math.max(0, up_), east))); };
 
 let falling = [], wind = [0, 0], mph = 0, storm = false; const slant = new THREE.Quaternion(), drift = () => Math.min(.5, .1 + .015 * mph); // how far rain moves sideways for each unit it falls
 function draw() {
   const s = steps[on], frame = show.Radar ? s.frame : null, made = show['Made-up rain'], pic = frame == null ? null : made ? madeUp : radar[frame].complete && radar[frame].naturalWidth ? radar[frame] : null;
-  paint(s); scene.background = new THREE.Color(s.night ? '#05070f' : '#1c3a55');
+  paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; for (const m of townSigns) m.visible = surface === 'Roads'; scene.background = new THREE.Color(s.night ? '#05070f' : '#1c3a55');
   const layers = D.clouds?.layers ?? [], cover = Math.round(s.cloud * 20) / 20, c = layers.at(-1);
-  clouds.forEach((m, k) => { m.visible = show.Clouds && !!c && cover > 0; if (m.visible) { m.position.y = up(c.ft) + k * .025; m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = s.night ? .2 : .32; m.material.needsUpdate = true; } });
-  fog.forEach((m) => { m.visible = s.fog; });
-  rainSheet.visible = edge.visible = !!pic && (made || !!anyRain(frame)); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
+  clouds.forEach((m, k) => { m.visible = show.Clouds && !!c && cover > 0; if (m.visible) { m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = (s.night ? .2 : .32) * (tip > .5 ? .34 : 1); m.material.needsUpdate = true; } });
+  shade.visible = tip > .5 && clouds[0].visible; if (shade.visible) { shade.material.map = shadePics[cover] ??= (() => { const t = clouds[0].material.map.clone(); t.offset.set(-.035, .035); return t; })(); shade.material.needsUpdate = true; }
+  fog.forEach((m) => { m.visible = s.fog && show.Clouds; m.material.opacity = tip > .5 ? .08 : .22; });
+  rainSheet.visible = !!pic && (made || !!anyRain(frame)); edge.visible = rainSheet.visible && tip < .5; place(); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
   arrows.visible = show.Wind && s.mph > 0 && s.from != null; wind = s.from == null ? [0, 0] : [Math.sin((s.from + 180) * RAD), Math.cos((s.from + 180) * RAD)]; mph = s.mph; for (const a of arrows.children) a.rotation.y = -((s.from ?? 0) + 180) * RAD;
   slant.setFromUnitVectors(new THREE.Vector3(0, -1, 0), V(wind[0] * drift(), wind[1] * drift(), -1).normalize()); storm = !!pic && made;
-  const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat; g.scale.set(1, reach, 1); }
+  const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat && tip < .5; g.scale.set(1, reach, 1); }
   falling = []; const wetDay = frame == null && s.rain >= 50 && s.kind !== 'past' && s.kind !== 'now'; wet ??= madeUp.getContext('2d').getImageData(0, 0, 440, 440).data;
   if ((pic && made) || wetDay) for (let i = 0; falling.length < DROPS && i < 1600; i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1, [ox, oy] = miles(D.radar.lat, D.radar.lon), px = 220 / D.radar.miles; if (wetDay || wet[(Math.round(220 - (y * BOX - oy) * px) * 440 + Math.round(220 + (x * BOX - ox) * px)) * 4 + 3]) falling.push([x, y, ground(x, y), rand(i, 3)]); }
   drops.count = falling.length; county.visible = show.County; body(sunBall, s.sun); body(moonBall, s.moon); moonBall.material.map?.dispose(); moonBall.material.map = moonPic(s.moon[2]); moonBall.material.needsUpdate = true;
   const when = s.kind === 'now' ? `Now, ${s.clock}` : s.kind === 'day' ? s.day : `${s.day} ${s.clock}`; big.say(`${s.f}°`); clock.say(s.kind === 'day' ? s.day.slice(0, 3) : s.clock); $('clock').textContent = when; $('time').value = on; $('time').setAttribute('aria-valuetext', `${when}, ${s.f}°`); $('moment').textContent = `${D.place}. ${s.f}°, ${s.summary.toLowerCase()}.`;
 }
+// --- Top down: the block tips flat, its air is pressed close to the ground, and it shrinks until every corner fits. ---
+const board = document.createElement('canvas'); board.width = 900; board.height = 1200;
+{ const g = board.getContext('2d'); g.fillStyle = '#a79f8d'; g.fillRect(0, 0, 900, 1200); for (let i = 0; i < 9000; i++) { g.fillStyle = rand(i, 1) > .5 ? '#ffffff0a' : '#0000000a'; g.fillRect(rand(i, 2) * 900, rand(i, 3) * 1200, 3, 3); } g.strokeStyle = '#4a443a88'; g.lineWidth = 2; g.strokeRect(92, 108, 716, 984); }
+const paper = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 6), new THREE.MeshBasicMaterial({ map: texture(board) })); paper.position.set(0, MID, -.62); scene.add(paper);
+const drop = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: texture(sheet(256, (g) => { g.filter = 'blur(14px)'; g.fillStyle = '#000000a0'; g.fillRect(42, 42, 172, 172); })) })); drop.renderOrder = .2; scene.add(drop);
+const title = sign(`${D.place}, from above`, .17, '#fff', .5), ruler = new THREE.Group(); title.position.set(0, -.72, 0); scene.add(title);
+add(new THREE.BoxGeometry(.5, .012, .022), flat('#fff'), 20, ruler).position.copy(V(-.75, -1.09, .1)); { const t = sign('10 miles', .1, '#fff', 0); t.position.copy(V(-.47, -1.09, .1)); ruler.add(t); } block.add(ruler);
+const air = (z) => mix([z], [.34 + Math.max(0, z - .3) * .16], tip)[0];
+function place() { // heights in the air, which depend on the view
+  RZ = air(up(10000)); rainSheet.position.y = RZ; edge.position.y = RZ; const c = D.clouds?.layers.at(-1); clouds.forEach((m, k) => { m.position.y = air(up(c?.ft ?? 20000)) + k * .025 * (1 - .4 * tip); });
+  shade.position.y = .31;
+}
+const yaws = [yaw, 0];
 function turn() { // the height marks go on whichever edge is at the left
-  block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
-  const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a)); for (const [m, ft] of marks) m.position.copy(V(...left, up(ft)));
-  for (const [m, x, y] of compass) m.visible = depth(x, y) < .5 && side(x, y) > side(...left) + .25; $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
+  const flatView = tip > .5; yaws[+flatView] = yaw; block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
+  const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a)); for (const [m, ft] of marks) { m.position.copy(V(...left, up(ft))); m.visible = !flatView; } for (const [m, mi] of deepMarks) { m.position.copy(V(...left, -down(mi))); m.visible = !flatView && under; }
+  for (const [m, x, y] of compass) { m.position.copy(V(x, y, flatView || !under ? 0 : -.3)); m.visible = flatView || (depth(x, y) < .5 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
+  const fit = 1.4 / (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw))), k = tip * tip * (3 - 2 * tip), size = mix([.88], [fit], k)[0]; tilted.scale.setScalar(size); tilted.rotation.x = mix([TILT], [Math.PI / 2], k)[0]; tilted.position.set(.13 * (1 - k), mix([.08], [MID + .08], k)[0], -.3 * k);
+  cage.visible = arch.visible = !flatView; paper.visible = drop.visible = title.visible = ruler.visible = flatView; drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); for (const t of posts) { t.center.y = flatView ? -.45 : .5; t.scale.set(t.wide * (flatView ? .7 : 1), .17 * (flatView ? .7 : 1), 1); } for (const t of townSigns) t.center.y = flatView ? -.1 : .5; place();
 }
 
 // --- Made-up lightning and its thunder. Each strike is worked out from the clock alone. ---
@@ -161,12 +227,21 @@ let leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matc
 delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; show['Made-up rain'] = made;
 for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Made-up rain' && show[name] && steps[on].frame == null) on = NOW; draw(); }; $('layers').append(b); }
 [...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
+const names = { Land: 'Land', Topo: 'Topo lines', Particles: 'Particles', Roads: 'Roads and towns', Rock: 'Rock' };
+function explain() {
+  const key = $('key'); key.replaceChildren(); const row = (c, t) => { const p = el('p'), i = el('i'); i.style.background = c; p.append(i, t); key.append(p); }, here = G.rock.find((s) => s.polys.some((poly) => { let hit = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [y1, x1] = ring[i], [y2, x2] = ring[j]; if ((y1 > D.lat) !== (y2 > D.lat) && D.lon < (x2 - x1) * (D.lat - y1) / (y2 - y1) + x1) hit = !hit; } return hit; }));
+  if (surface === 'Rock') { for (const [n, c, t] of ROCKS) row(rgb(c), `${n}: ${t}`); if (here) key.append(el('p', `Under central Charlotte: ${rockOf(here)[0].toLowerCase()}, ${Math.round(here.ages[1])} to ${Math.round(here.ages[0])} million years old.`)); }
+  if (surface === 'Topo') key.append(el('p', 'A line for every 50 feet of height, darker every 250. The heights were measured 0.8 miles apart, so small hills are missing.'));
+  if (surface === 'Particles') key.append(el('p', 'Each bead is a spot on the land: blue is low, red and white are high.'));
+}
+for (const n in names) { const b = el('button', names[n]); b.type = 'button'; b.setAttribute('aria-pressed', n === surface); b.onclick = () => { surface = n; [...$('grounds').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); explain(); draw(); }; $('grounds').append(b); }
+let tipTo = 0; $('tipped').onclick = () => { tipTo = 1 - tipTo; press('tipped', !!tipTo); }; $('under').onclick = () => { under = !under; press('under', under); setWalls(under); turn(); };
 const press = (id, v) => $(id).setAttribute('aria-pressed', v); press('still', still); $('lean').onclick = () => { leaning = !leaning; press('lean', leaning); }; $('still').onclick = () => { still = !still; press('still', still); };
 let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass').setPointerCapture(e.pointerId); }; $('glass').onpointermove = (e) => { if (held == null) return; yaw += (e.clientX - held) * .008; held = e.clientX; turn(); }; $('glass').onpointerup = $('glass').onpointercancel = () => { held = null; };
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
 const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
 renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
-$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up.`;
+$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
 function aim(cam, angle) { const x = Math.tan(angle) * FAR, h = Math.tan(FOV / 2 * RAD) * cam.near, w = h * .75, off = -x / FAR * cam.near; cam.position.set(x, MID, FAR); cam.projectionMatrix.makePerspective(off - w, off + w, h, -h, cam.near, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(); }
@@ -178,14 +253,15 @@ function frame(ms) {
   if (last != null && !still) clockNow += Math.min(.1, (ms - last) / 1000); last = ms; const t = clockNow;
   falling.forEach(([x, y, z, f], i) => { const h = (RZ - z - .1) * wrap(f - t * .35, 1), px = x - wind[0] * drift() * h, py = y - wind[1] * drift() * h; drops.setMatrixAt(i, spot.compose(where.copy(V(px, py, z + .05 + h)), slant, Math.abs(px) < 1 && Math.abs(py) < 1 ? whole : none)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
   // Arrows ride the wind across the block at a pace set by its speed, and shrink away at the edges.
-  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); a.scale.set(room, room, room * (.3 + .02 * mph)); } });
+  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); const w = room * (1 - .5 * tip); a.scale.set(w, w, w * (.3 + .02 * mph)); } });
   heat.forEach((g, i) => { g.rotation.y = t * 1.2 + i; }); // a turning spiral reads as rising heat
   lightning(t);
+  if (tip !== tipTo) { const was = tip > .5; tip = still ? tipTo : clamp(tip + Math.sign(tipTo - tip) * .035, 0, 1); if (was !== tip > .5) { yaw = yaws[+(tip > .5)]; turn(); draw(); } else turn(); }
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, frame };
-turn(); draw(); resize(); renderer.setAnimationLoop(frame);
+window.wxrTest = { at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, tip: (v) => { tipTo = tip = v; press('tipped', !!v); yaw = yaws[v]; turn(); draw(); }, frame };
+explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame);
 </script>
 </body>
 </html>

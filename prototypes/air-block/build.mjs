@@ -1,5 +1,5 @@
 // Puts snapshot.json into template.html, with every time step worked out by the live site's own code.
-// Run after snapshot.py: node build.mjs   → index.html and portrait.html, which open by double-clicking.
+// Run after snapshot.py and ground.py: node build.mjs   → index.html and portrait.html, which open by double-clicking.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { groundDrop, measured, moon, readSky, sun, at, cloudOf } from '../../site/sky.js';
 
@@ -37,5 +37,5 @@ writeFileSync('index.html', page);
 // The Looking Glass page shares the data, pictures and ground colors: everything from the data to the map's own code.
 const from = page.indexOf('const D = '), to = page.indexOf('// --- Where ---');
 if (from < 0 || to < from) throw new Error('template.html no longer has the shared part that portrait.html needs');
-writeFileSync('portrait.html', readFileSync('portrait.template.html', 'utf8').replace('/*SHARED*/', () => page.slice(from, to) + 'let wet;'));
+writeFileSync('portrait.html', readFileSync('portrait.template.html', 'utf8').replace('/*SHARED*/', () => page.slice(from, to) + 'let wet;').replace('/*GROUND*/null', () => readFileSync('ground.json', 'utf8').replace(/</g, '\\u003c')));
 console.log(steps.length, 'steps;', steps.filter((x) => x.fog).map((x) => x.clock).join(', ') || 'no fog', '; cloud', data.clouds);

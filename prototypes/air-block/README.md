@@ -13,6 +13,18 @@ air over the map's gold square on the right. One time control moves all three. D
 
 Not solved: cloud heights in the future, wind above the ground, and rain in three dimensions.
 
+## The ground in `portrait.html`
+
+`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it before `build.mjs`.
+
+- **Rock:** the states' geologic maps through Macrostrat (CC BY 4.0). Mapped at the surface only, so the walls draw each
+  rock straight down and fade it out. The crust's bottom, about 23 miles, comes from seismic studies of the Carolina
+  terrane (36 to 37 km; one study found 28 to 33). Weathered soil is drawn 100 ft thick; USGS reports 0 to 150 ft or more.
+- **Roads, water, towns:** OpenStreetMap contributors (ODbL).
+- **Sun and moon** ride an arch a third of the way in from the south edge. Their place along it is real; its height isn't.
+- **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
+- **Needs finer heights:** they're 0.8 miles apart, too coarse for a crisp relief map.
+
 ## On the Looking Glass Portrait
 
 1. Start Looking Glass Bridge.
