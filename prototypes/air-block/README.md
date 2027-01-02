@@ -45,6 +45,10 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 - **Combo** stacks the same square three times: a standing street map, the land with its weather, and the rock. West is at the
   left on all three, and each line joins one place on every layer. The map shows the land instead if Ground is set to roads.
   The yellow ring is 10 miles from Charlotte. Underground turns the rock sheet on and off.
+- **Exploded** pulls the block into up to eight sheets: sky, rain, wind, people, roads, water, land and rock. **Pull apart** sets how
+  far, and the Sheets buttons pick which; the rest spread out to fill the space. Rain comes on by itself when the radar shows some,
+  until you press its button. Gaps are only for looks, so plane labels give the height. Each sheet leans a little more the higher
+  it is, so all show the same amount of face. Dotted lines join the same places on every sheet.
 - **Heights:** `node relief.mjs` fetches 25 public Terrain Tiles from AWS (3 MB, kept in the temp folder) and writes
   `relief.json`, with a height every 425 feet. They agree with the older coarse heights to about 17 ft, and run about
   19 ft lower, most likely because those were measured over treetops.

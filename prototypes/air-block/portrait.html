@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>wxr.fm block of air, for the Looking Glass Portrait</title>
 <style>
-* { box-sizing: border-box; margin: 0; }
+* { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
 body { min-height: 100vh; color: #f1f3fb; background: linear-gradient(#161d38, #2b3157) no-repeat #2b3157; font: 16px/1.4 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif; display: flex; flex-wrap: wrap; gap: 24px 36px; justify-content: center; align-items: flex-start; padding: 20px; }
 #glass { width: min(100%, calc((100vh - 40px) * .75), 600px); aspect-ratio: 3 / 4; background: #05070b; border-radius: 6px; overflow: hidden; cursor: ew-resize; touch-action: pan-y; }
 #glass canvas { display: block; width: 100% !important; height: 100% !important; }
@@ -26,8 +26,9 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <h1>Block of air <small id="moment"></small></h1>
   <label><span>Time: <b id="clock"></b></span><input type="range" id="time" min="0"></label>
   <label>Turn the block<input type="range" id="turn" min="-180" max="180" value="-28"></label>
-  <div class="row" role="group" aria-label="View"><button id="side" type="button" aria-pressed="true">Side</button><button id="top" type="button" aria-pressed="false">Top down</button><button id="dome" type="button" aria-pressed="false">Dome</button><button id="combo" type="button" aria-pressed="false">Combo</button></div>
-  <div class="row"><button id="under" type="button" aria-pressed="true">Underground</button></div>
+  <div class="row" role="group" aria-label="View"><button id="side" type="button" aria-pressed="true">Side</button><button id="top" type="button" aria-pressed="false">Top down</button><button id="dome" type="button" aria-pressed="false">Dome</button><button id="combo" type="button" aria-pressed="false">Combo</button><button id="apart" type="button" aria-pressed="false">Exploded</button></div>
+  <div id="parting" hidden><label>Pull apart<input type="range" id="pull" min="0" max="100" value="100"></label><p>Sheets</p><div class="row" id="sheets" role="group" aria-label="Sheets"></div></div>
+  <div class="row" id="deep"><button id="under" type="button" aria-pressed="true">Underground</button></div>
   <div><p>Ground</p><div class="row" id="grounds" role="group" aria-label="Ground"></div></div>
   <div id="key" class="soft"></div>
   <p class="soft" id="sky"></p>
@@ -200,7 +201,7 @@ function soak(key, raining) {
 const runAt = new THREE.Vector3(), runTo = new THREE.Vector3(), runM = new THREE.Matrix4(), runQ = new THREE.Quaternion(), runS = new THREE.Vector3(), AHEAD = new THREE.Vector3(0, 0, 1), PACE = 24;
 /** Moves each bead down its path, then starts it over. */
 function runOff(t) {
-  runMesh.visible = show['Rain paths'] && runs2.length > 0; runMesh.count = runs2.length; if (!runMesh.visible) return;
+  runMesh.visible = lay('Rain paths') && runs2.length > 0; runMesh.count = runs2.length; if (!runMesh.visible) return;
   runs2.forEach(({ path, start }, i) => { const n = path.length - 2, s = wrap(t * PACE + start * (n + 30), n + 30), k = Math.min(n, Math.floor(s)), size = clamp(s / 6, 0, 1) * clamp((n - s) / 4, 0, 1); runAt.copy(path[k]).lerp(path[k + 1], clamp(s - k, 0, 1)); runTo.copy(path[k + 1]).sub(path[k]); if (runTo.lengthSq() > 1e-12) runQ.setFromUnitVectors(AHEAD, runTo.normalize()); runMesh.setMatrixAt(i, runM.compose(runAt, runQ, runS.setScalar(size))); }); runMesh.instanceMatrix.needsUpdate = true;
 }
 // People: a spike for each square 0.4 miles wide, as tall as the number who live there. Dark at its foot, so crowded ones stay apart.
@@ -208,7 +209,7 @@ const SPIKES = CELLS / 2, CROWD = [[0, [18, 92, 120]], [150, [34, 158, 188]], [5
 for (let j = 0; j < SPIKES; j++) for (let i = 0; i < SPIKES; i++) { const k = (j * 2) * CELLS + i * 2, n = folk[k] + folk[k + 1] + folk[k + CELLS] + folk[k + CELLS + 1]; fullest = Math.max(fullest, n); if (n >= 10) crowd.push([(i + .5) / SPIKES * 2 - 1, 1 - (j + .5) / SPIKES * 2, n]); }
 const spikeGeo = new THREE.CylinderGeometry(.0062, .0068, 1, 4, 1, true).toNonIndexed().translate(0, .5, 0); { const cap = new THREE.PlaneGeometry(.0088, .0088).rotateX(-Math.PI / 2).rotateY(Math.PI / 4).translate(0, 1, 0).toNonIndexed(); const all = mergeGeometries([spikeGeo, cap]); spikeGeo.copy(all); const p = spikeGeo.attributes.position, c = new Float32Array(p.count * 3); for (let k = 0; k < p.count; k++) { const side = p.getX(k) + p.getZ(k) > 0 ? 1 : .78, v = p.getY(k) > .5 ? side : .4 * side; c.set([v, v, v], k * 3); } spikeGeo.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
 const spikes = new THREE.InstancedMesh(spikeGeo, flat('#fff', { vertexColors: true }), crowd.length); spikes.frustumCulled = false; spikes.visible = false; block.add(spikes);
-const stand = (tall) => { const m4 = new THREE.Matrix4(); crowd.forEach(([x, y, n], k) => spikes.setMatrixAt(k, m4.makeScale(1, .012 + n / fullest * tall, 1).setPosition(V(x, y, ground(x, y) - .004)))); spikes.instanceMatrix.needsUpdate = true; }; let standing = 1; stand(1);
+const stand = (tall, flat_ = 0) => { const m4 = new THREE.Matrix4(); crowd.forEach(([x, y, n], k) => spikes.setMatrixAt(k, m4.makeScale(1, .012 + n / fullest * tall, 1).setPosition(V(x, y, (ground(x, y) - .004) * (1 - flat_))))); spikes.instanceMatrix.needsUpdate = true; }; let standing = 1; stand(1);
 { const c = new THREE.Color(); crowd.forEach(([x, y, n], k) => { const i = clamp(CROWD.findIndex(([h]) => n < h), 0, CROWD.length - 1) || CROWD.length - 1, [n0, c0] = CROWD[i - 1], [n1, c1] = CROWD[i]; spikes.setColorAt(k, c.setRGB(...mix(c0, c1, clamp((n - n0) / (n1 - n0), 0, 1)).map((v) => v / 255), THREE.SRGBColorSpace)); }); }
 // Particles: one small bead for each spot on the land, colored by height.
 const BEADS = 110, beads = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.01), flat('#fff'), BEADS * BEADS), RAMP = [[450, [64, 120, 255]], [600, [54, 214, 226]], [720, [140, 240, 130]], [840, [255, 222, 90]], [1000, [255, 140, 80]], [1250, [255, 250, 245]]];
@@ -223,6 +224,8 @@ const HI = .45, wallPic = (at, shade) => { const c = document.createElement('can
   g.strokeStyle = '#ffffff55'; g.lineWidth = 2; g.setLineDash([10, 8]); for (const mi of [1, 10]) { g.beginPath(); g.moveTo(0, Y(-down(mi))); g.lineTo(W, Y(-down(mi))); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const walls = sides.map((at, k) => { const g = new THREE.PlaneGeometry(1, 1, N - 1, 1); for (let t = 0; t < N; t++) { const [x, y] = at(t), a = V(x, y, ground(x, y)), b = V(x, y, -DEEP); g.attributes.position.setXYZ(t, a.x, a.y, a.z); g.attributes.position.setXYZ(N + t, b.x, b.y, b.z); g.attributes.uv.setXY(t, t / (N - 1), (a.y + DEEP) / (HI + DEEP)); g.attributes.uv.setXY(N + t, t / (N - 1), 0); } return add(g, new THREE.MeshBasicMaterial({ map: wallPic(at, k % 2 ? .82 : 1), side: 2 })); });
 const setWalls = (deep) => walls.forEach((m) => { const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv; for (let t = 0; t < N; t++) { p.setY(N + t, deep ? -DEEP : -.06); uv.setY(N + t, deep ? 0 : (DEEP - .06) / (HI + DEEP)); } p.needsUpdate = uv.needsUpdate = true; });
+let apart = 0, blown = false; // apart: how far the exploded view has pulled the layers away from each other. blown: whether that view is chosen
+const pulled = () => apart * apart * (3 - 2 * apart), lay = (name) => (blown ? { Radar: true, Wind: true, People: true, 'Rain paths': true }[name] ?? show[name] : show[name]);
 let tip = 0, fold = 0, bulge = 0, under = true; // tip: 0 looks at the block from the side, 1 from straight above. fold: 1 is the combo view, a standing map, the land and a sheet of rock
 const combo = () => fold > .5, domed = () => bulge > .5 && !combo(), above = () => tip > .5 && !combo(), low = () => tip > .5 || combo(); // low: the air is pressed close to the ground
 
@@ -275,31 +278,32 @@ const moonPic = (lit) => texture(sheet(128, (g) => { g.beginPath(); g.arc(64, 64
 // so they never cover the ground. Where they are along it is real; the arch's height isn't. Light still falls from the true direction.
 const ARCH = { y: -1 / 3, wide: 1.24, tall: 2.72 }, onArch = (a) => { const c = Math.cos(a), s = Math.sin(a), k = (Math.abs(c) ** 4 + Math.abs(s) ** 4) ** -.25; return V(ARCH.wide * c * k, ARCH.y, ARCH.tall * s * k); };
 const arch = add(tube(Array.from({ length: 49 }, (_, i) => onArch(i / 48 * Math.PI)), .004, 120), flat('#ffcc00', { transparent: true, opacity: .35 }));
-const body = (m, [az, alt]) => { const up_ = Math.sin(alt * RAD), east = Math.cos(alt * RAD) * Math.sin(az * RAD); m.visible = alt > -.8 && !low(); m.position.copy(onArch(Math.atan2(Math.max(0, up_), east))); };
+const body = (m, [az, alt]) => { const up_ = Math.sin(alt * RAD), east = Math.cos(alt * RAD) * Math.sin(az * RAD); m.visible = alt > -.8 && !low() && !apart; m.position.copy(onArch(Math.atan2(Math.max(0, up_), east))); };
 
 let falling = [], wind = [0, 0], mph = 0, storm = false; const slant = new THREE.Quaternion(), drift = () => Math.min(.5, .1 + .015 * mph); // how far rain moves sideways for each unit it falls
 function draw() {
-  const s = steps[on], frame = show.Radar ? s.frame : null, made = show['Made-up rain'], pic = frame == null ? null : made ? madeUp : radar[frame].complete && radar[frame].naturalWidth ? radar[frame] : null;
-  paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; townPins.visible = surface === 'Roads' || combo(); spikes.visible = show.People; landMat.color.set(show.People ? '#59626e' : s.night && show['City lights'] ? '#8c93a6' : '#ffffff'); arrange();
+  const s = steps[on], frame = lay('Radar') ? s.frame : null, made = show['Made-up rain'], pic = frame == null ? null : made ? madeUp : radar[frame].complete && radar[frame].naturalWidth ? radar[frame] : null;
+  paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; townPins.visible = surface === 'Roads' || combo(); spikes.visible = lay('People'); landMat.color.set(blown ? '#ffffff' : show.People ? '#59626e' : s.night && show['City lights'] ? '#8c93a6' : '#ffffff'); arrange();
   const dusk = clamp((1 - s.sun[1]) / 6, 0, 1); cityLights.visible = show['City lights'] && dusk > 0; if (cityLights.visible) { lightsPic ??= (() => { const t = texture(sheet(PX, LIGHTS)); t.anisotropy = 4; return t; })(); if (cityLights.material.map !== lightsPic) { cityLights.material.map = lightsPic; cityLights.material.needsUpdate = true; } cityLights.material.opacity = dusk; } paper.material.color.set(s.night ? '#59617c' : '#ffffff');
   scene.background = new THREE.Color(s.night || domed() ? '#05070f' : '#1c3a55');
   const cover = Math.round(s.cloud * 20) / 20;
   clouds.forEach((m, k) => { m.visible = show.Clouds && cover > 0; if (m.visible) { m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = (s.night ? .2 : .32) * (low() ? .34 : 1); m.material.needsUpdate = true; } });
   shade.visible = above() && clouds[0].visible; if (shade.visible) { shade.material.map = shadePics[cover] ??= (() => { const t = clouds[0].material.map.clone(); t.offset.set(-.035, .035); return t; })(); shade.material.needsUpdate = true; }
   fog.forEach((m) => { m.visible = s.fog && show.Clouds; m.material.opacity = low() ? .08 : .22; });
-  rainSheet.visible = !!pic && (made || !!anyRain(frame)); edge.visible = rainSheet.visible && !low(); rainSheet.material.opacity = low() ? .45 : .8; place(); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
-  arrows.visible = show.Wind && s.mph > 0 && s.from != null; wind = s.from == null ? [0, 0] : [Math.sin((s.from + 180) * RAD), Math.cos((s.from + 180) * RAD)]; mph = s.mph; for (const a of arrows.children) a.rotation.y = -((s.from ?? 0) + 180) * RAD;
+  rainSheet.visible = !!pic && (made || !!anyRain(frame)); edge.visible = rainSheet.visible && !low() && !apart; rainSheet.material.opacity = low() ? .45 : .8; place(); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
+  arrows.visible = lay('Wind') && s.mph > 0 && s.from != null; wind = s.from == null ? [0, 0] : [Math.sin((s.from + 180) * RAD), Math.cos((s.from + 180) * RAD)]; mph = s.mph; for (const a of arrows.children) a.rotation.y = -((s.from ?? 0) + 180) * RAD;
   slant.setFromUnitVectors(new THREE.Vector3(0, -1, 0), V(wind[0] * drift(), wind[1] * drift(), -1).normalize()); storm = !!pic && made;
-  const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat && !above(); g.scale.set(1, reach * (combo() ? .42 : 1), 1); }
+  const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat && !above(); g.scale.set(1, reach * (combo() || apart ? .42 : 1), 1); }
   falling = []; const wetDay = frame == null && s.rain >= 50 && s.kind !== 'past' && s.kind !== 'now'; wet ??= madeUp.getContext('2d').getImageData(0, 0, 440, 440).data;
   // Where it's raining, from the made-up storm, the real radar or a wet forecast.
   const made_ = !!pic && made, real = !made_ && pic && anyRain(frame); let see = null;
   if (made_ || real) { const W = made_ ? 440 : pic.naturalWidth, bits = made_ ? wet : sheet(W, (g) => g.drawImage(pic, 0, 0, W, W)).getContext('2d').getImageData(0, 0, W, W).data, [ox, oy] = miles(D.radar.lat, D.radar.lon), k = W / 2 / D.radar.miles; see = (x, y) => { const i = Math.round(W / 2 + (x * BOX - ox) * k), j = Math.round(W / 2 - (y * BOX - oy) * k); return i >= 0 && j >= 0 && i < W && j < W && bits[(j * W + i) * 4 + 3] > 0; }; } else if (wetDay) see = () => true;
   if (see) for (let i = 0; falling.length < DROPS && i < (real ? 6000 : 1600); i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1; if (see(x, y)) falling.push([x, y, ground(x, y), rand(i, 3)]); }
-  creeks.visible = show['Rain paths']; if (creeks.visible) {
+  creeks.visible = lay('Rain paths'); if (creeks.visible) {
     soak(made_ ? 'made' : real ? radar[frame].src : wetDay ? 'all' : 'dry', see); } if (fold > 0) tieUp();
   drops.count = falling.length; county.visible = show.County; body(sunBall, s.sun); body(moonBall, s.moon); moonBall.material.map?.dispose(); moonBall.material.map = moonPic(s.moon[2]); moonBall.material.needsUpdate = true;
   if (combo()) { dressWall(s); rainSheet.visible &&= !show['Rain paths']; if (show['Rain paths']) drops.count = 0; } // there, the rain pours down from the standing map instead
+  if (blown) { dressSheets(s); turn(); explain(); }
   const when = s.kind === 'now' ? `Now, ${s.clock}` : s.kind === 'day' ? s.day : `${s.day} ${s.clock}`; big.say(`${s.f}°`); clock.say(s.kind === 'day' ? s.day.slice(0, 3) : s.clock); $('clock').textContent = when; $('time').value = on; $('time').setAttribute('aria-valuetext', `${when}, ${s.f}°`); $('moment').textContent = `${D.place}. ${s.f}°${s.summary ? ', ' + s.summary.toLowerCase() : ''}.`;
 }
 // --- Top down: the block tips flat, its air is pressed close to the ground, and it shrinks until every corner fits. ---
@@ -311,7 +315,7 @@ const title = sign(`${D.place}, from above`, .17, '#fff', .5), ruler = new THREE
 const bar = add(new THREE.BoxGeometry(.5, .022, .012), flat('#fff'), 20, ruler), tenMiles = sign('10 miles', .15, '#fff', 0); ruler.add(tenMiles); ruler.position.set(0, -.98, 0); scene.add(ruler); // level with the glass, so it's sharp and never turns
 const air = (z) => mix([z], [.34 + Math.max(0, z - .3) * .16], Math.max(tip, fold))[0];
 function place() { // heights in the air, which depend on the view
-  RZ = air(up(10000)); rainSheet.position.y = RZ; edge.position.y = RZ; const c = D.clouds?.layers.at(-1); clouds.forEach((m, k) => { m.position.y = air(up(c?.ft ?? 20000)) + k * .025 * (1 - .4 * tip); });
+  RZ = air(up(10000)); rainSheet.position.y = mix([RZ], [.02], pulled())[0]; edge.position.y = RZ; const c = D.clouds?.layers.at(-1); clouds.forEach((m, k) => { m.position.y = mix([air(up(c?.ft ?? 20000))], [.1], pulled())[0] + k * .025 * (1 - .4 * tip); });
   shade.position.y = .31;
 }
 const yaws = [yaw, 0, 0, 0], viewNow = () => (combo() ? 2 : domed() ? 3 : tip > .5 ? 1 : 0);
@@ -346,29 +350,64 @@ function tieUp() {
   arcs.forEach((a, k) => { const pts = a.getPoints(BENDS); for (let i = 0; i < BENDS; i++) put(k * BENDS + i, pts[i], pts[i + 1], .0028, falls); }); falls.count = arcs.length * BENDS; falls.instanceMatrix.needsUpdate = true;
   ties.instanceMatrix.needsUpdate = true;
 }
+// --- Exploded: every layer on a sheet of its own. Each sheet is a group that sits exactly where the block does until it's pulled
+// away. The land's sheet is the block itself. Sheets lean a little more the higher they are, so all show the same amount of face.
+const LEAN = 23 * RAD, STACK = ['Sky', 'Rain', 'Wind', 'People', 'Roads', 'Water', 'Land', 'Rock'], SHEET = {}, chosen = { Sky: true, Rain: null, Wind: true, People: true, Roads: true, Water: false, Land: true, Rock: true }; // null: only when it's raining
+const wanted = (name) => chosen[name] ?? rainSheet.visible, plateMat = flat('#9db4ee', { transparent: true, opacity: .1, depthWrite: false, side: 2 }), rimMat = flat('#8d96b8'), squash = [];
+const rim = mergeGeometries(corners.map((c, i) => tube([V(...c, 0), V(...corners[(i + 1) % 4], 0)], .005, 1))), plate = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), flatCounty = flat('#ffffff', { transparent: true, opacity: .5 });
+for (const name of STACK) {
+  const own = name === 'Land' ? [tilted, block] : name === 'Rock' ? [sheetOfRock, rockTurn] : [new THREE.Group(), new THREE.Group()], sh = SHEET[name] = { name, outer: own[0], inner: own[1], y: null, extra: [] };
+  if (name !== 'Land' && name !== 'Rock') { sh.outer.add(sh.inner); scene.add(sh.outer); const c = add(county.geometry, flatCounty, .5, sh.inner); squash.push(c); sh.extra.push(add(plate, plateMat, .1, sh.inner), add(rim, rimMat, .2, sh.inner), c); sh.extra[0].position.y = -.006; }
+  sh.label = callout('sheet', name, .16, '#c9d0ea', new THREE.Vector3()); sh.label.sheet = name;
+}
+SHEET.Sky.inner.add(...clouds); SHEET.Rain.inner.add(rainSheet, edge, drops); SHEET.Wind.inner.add(arrowMesh); SHEET.People.inner.add(spikes, cityLights); SHEET.Water.inner.add(creeks, runMesh); squash.push(cityLights, creeks, runMesh);
+const picture = (name, paint_) => { const m = add(land3, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), .7, SHEET[name].inner); m.position.y = .004; m.paint = paint_; squash.push(m); SHEET[name].extra.push(m); return m; };
+const sheetPics = [picture('Roads', (g) => streets(g, [['p', '#ffffff00', '#dfe5fa', 4], ['t', '#ffffff00', '#ffd766', 8], ['m', '#ffffff00', '#ff8f4a', 13]])), picture('Water', (g) => washed(g, '#3f7fb0', 3))];
+{ const m = add(townPins.geometry, flat('#ffffff'), 0, SHEET.Roads.inner); squash.push(m); SHEET.Roads.extra.push(m); }
+function dressSheets(s) { for (const m of sheetPics) if (!m.material.map) { m.material.map = texture(sheet(PX, m.paint)); m.material.map.anisotropy = 4; m.material.needsUpdate = true; } if (!rockTop.material.map) { rockTop.material.map = painted('Rock'); rockTop.material.needsUpdate = true; } plateMat.opacity = s.night ? .13 : .2; for (const b of $('sheets').children) b.setAttribute('aria-pressed', !!wanted(b.textContent)); }
+const onSheet = (sh, x, y) => sh.inner.localToWorld(V(x, y, sh.name === 'Land' ? ground(x, y) : 0));
+// Dotted lines through the same places on every sheet, and plain ones at the corners.
+const THREADS = TIES.map((t) => ({ ...t, corner: t.color === '#8d96b8', r: t.r > .005 ? .0062 : .0034 })), DASH = 9, threads = new THREE.InstancedMesh(ties.geometry, flat('#fff', { transparent: true, opacity: .8 }), THREADS.length * DASH * (STACK.length - 1)); threads.renderOrder = 5; threads.frustumCulled = false; scene.add(threads);
+THREADS.forEach((t, k) => { for (let i = 0; i < DASH * (STACK.length - 1); i++) threads.setColorAt(k * DASH * (STACK.length - 1) + i, new THREE.Color(t.corner ? '#56608a' : t.color)); });
+/** Puts each sheet in its place. `base` is where the whole block would be. True while sheets are still sliding. */
+function spreadOut(base, ease) {
+  const e = pulled(), on_ = STACK.filter(wanted), gap_ = Math.min(.95, 2.8 / Math.max(1, on_.length - 1)), first = .86 + gap_ * (on_.length - 1) / 2, size = Math.min(1, 1.19 / (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw)))); let sliding = false;
+  STACK.forEach((name, i) => {
+    const sh = SHEET[name], row = on_.indexOf(name), goal = row < 0 ? null : first - row * gap_; if (goal != null) { if (sh.y == null || !apart) sh.y = goal; sh.y += (goal - sh.y) * ease; if (Math.abs(goal - sh.y) < .002) sh.y = goal; else sliding = true; } else sh.y = null;
+    if (name !== 'Rock' || apart) { sh.outer.visible = !apart || row >= 0; sh.outer.position.copy(base.at); sh.outer.rotation.x = base.lean; sh.outer.scale.setScalar(base.size); sh.inner.rotation.y = yaw; } // the combo view places the rock itself
+    sh.inner.renderOrder = apart ? i - STACK.length - 1 : 0; if (name === 'Rock') sh.inner.position.y = apart ? -.2 * (1 - e) : 0; if (name === 'Land') { sh.inner.scale.y = 1 - .45 * e; sh.inner.position.y = -.08 * e; } for (const m of sh.extra) m.visible = apart > 0; if (!apart || row < 0) return;
+    sh.outer.position.lerp(runAt.set(-.36, sh.y, 0), e); sh.outer.rotation.x = mix([base.lean], [LEAN + Math.atan((sh.y - MID) / FAR)], e)[0]; sh.outer.scale.setScalar(mix([base.size], [size], e)[0]);
+  });
+  for (const m of squash) m.scale.y = 1 - .97 * e; threads.visible = apart > 0; if (!apart) return false;
+  const rows = on_.map((n) => SHEET[n]), m4 = new THREE.Matrix4(), turnTo = new THREE.Quaternion(), step = new THREE.Vector3(), from = new THREE.Vector3(), nil = new THREE.Matrix4().makeScale(0, 0, 0); for (const sh of rows) sh.inner.updateWorldMatrix(true, false);
+  THREADS.forEach((t, k) => { const at = rows.map((sh) => onSheet(sh, t.x, t.y)); for (let g = 0; g < STACK.length - 1; g++) for (let d = 0; d < DASH; d++) { const id = (k * (STACK.length - 1) + g) * DASH + d; if (g >= rows.length - 1 || (t.corner && d)) { threads.setMatrixAt(id, nil); continue; } step.copy(at[g + 1]).sub(at[g]); const long = step.length() || 1e-4; from.copy(at[g]).addScaledVector(step, t.corner ? 0 : d / DASH); turnTo.setFromUnitVectors(UP, step.divideScalar(long)); threads.setMatrixAt(id, m4.compose(from, turnTo, new THREE.Vector3(t.r, t.corner ? long : long / DASH * .5, t.r))); } }); threads.instanceMatrix.needsUpdate = true;
+  return sliding;
+}
 const layerNames = [['Map', 1.84], ['Land', .5], ['Rock', -.55]].map(([t, y]) => { const m = sign(t, .17, '#c9d0ea', 0); m.position.set(-1.68, y, 0); scene.add(m); return m; });
-function turn() { // the height marks go on whichever edge is at the left
-  const flatView = above(), three = combo(), tall = domed() ? .9 : low() ? .4 : 1; if (tall !== standing) stand(standing = tall); yaws[viewNow()] = yaw; block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
+let sliding = false; function turn(ease = 1) { // the height marks go on whichever edge is at the left
+  const flatView = above(), three = combo(), tall = mix([domed() ? .9 : low() ? .4 : 1], [.5], pulled())[0], stood = `${tall} ${apart}`; if (stood !== standing) { standing = stood; stand(tall, pulled()); } yaws[viewNow()] = yaw; block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
   const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a));
-  for (const [c, z] of marks) { c.spot.copy(V(...left, z)); c.show = !low(); } for (const [c, z] of deepMarks) { c.spot.copy(V(...left, z)); c.show = !low() && under; }
-  for (const [c, x, y] of compass) { const out = domed() ? 1.12 : 1; c.spot.copy(V(three && y ? -.62 : x * out, y * out, low() ? 0 : under ? -DEEP : -.06)); c.show = flatView || three ? !(three && y < 0) : (depth(x, y) < -.3 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
+  for (const [c, z] of marks) { c.spot.copy(V(...left, z)); c.show = !low() && !apart; } for (const [c, z] of deepMarks) { c.spot.copy(V(...left, z)); c.show = !low() && under && !apart; }
+  for (const [c, x, y] of compass) { const out = domed() ? 1.12 : 1; c.spot.copy(V(three && y ? -.62 : x * out, y * out, low() ? 0 : under ? -DEEP : -.06)); c.show = flatView || three ? !(three && y < 0) : (depth(x, y) < -.3 && side(x, y) > side(...left) + .25); if (apart) c.show = false; } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
   const fit = 1.4 / (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw))), k = tip * tip * (3 - 2 * tip), f = fold * fold * (3 - 2 * fold), puff = bulge * bulge * (3 - 2 * bulge) * (1 - f), small = fit / 1.4 * .9, size = mix([mix([.88], [fit * (1 + (.02 + .27 * (1.4 / fit - 1)) * puff)], k)[0]], [small], f)[0]; tilted.scale.setScalar(size); tilted.rotation.x = mix([mix([TILT], [Math.PI / 2], k)[0]], [LIE], f)[0]; tilted.position.set(.13 * (1 - k) * (1 - f), mix([mix([.08], [MID + .08], k)[0]], [.55], f)[0], mix([-.3 * k + .32 * puff], [.28], f)[0]);
+  sliding = spreadOut({ at: tilted.position.clone(), lean: tilted.rotation.x, size }, ease); { const right = corners.reduce((a, b) => (side(...b) > side(...a) ? b : a)); for (const name of STACK) { const c = SHEET[name].label; c.show = apart > .5 && wanted(name); c.spot.copy(V(...right, name === 'Land' ? ground(...right) : 0)); } }
   block.updateWorldMatrix(true, false); DOME.dome.value = puff; DOME.fromBlock.value.copy(block.matrixWorld); DOME.toBlock.value.copy(block.matrixWorld).invert(); mesh5.visible = domed();
   // The standing map swings up from the land's back edge, and the rock drops out from under it.
-  wall.visible = sheetOfRock.visible = ties.visible = fold > 0; sheetOfRock.visible &&= under; for (const m of layerNames) m.visible = three; layerNames[2].visible &&= under; rings[1].visible = three; wallTurn.rotation.y = rockTurn.rotation.y = yaw; wall.scale.setScalar(size); sheetOfRock.scale.setScalar(size);
-  wall.rotation.x = mix([tilted.rotation.x], [Math.PI / 2], f)[0]; wall.position.copy(tilted.position).lerp(new THREE.Vector3(0, 1.86, -.58), f); sheetOfRock.rotation.x = tilted.rotation.x; sheetOfRock.position.copy(tilted.position).lerp(new THREE.Vector3(0, -.38, .28), f); if (fold > 0) tieUp(); const deep = under && !three; if (deep !== walled) setWalls(walled = deep);
-  cage.visible = arch.visible = !low(); title.visible = flatView; paper.visible = drop.visible = ruler.visible = flatView && !domed(); drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); place(); arrange();
+  wall.visible = ties.visible = fold > 0; sheetOfRock.visible = apart ? wanted('Rock') : fold > 0 && under; for (const m of layerNames) m.visible = three; layerNames[2].visible &&= under; rings[1].visible = three; wallTurn.rotation.y = rockTurn.rotation.y = yaw; wall.scale.setScalar(size); if (!apart) sheetOfRock.scale.setScalar(size);
+  wall.rotation.x = mix([tilted.rotation.x], [Math.PI / 2], f)[0]; wall.position.copy(tilted.position).lerp(new THREE.Vector3(0, 1.86, -.58), f); if (!apart) { sheetOfRock.rotation.x = tilted.rotation.x; sheetOfRock.position.copy(tilted.position).lerp(new THREE.Vector3(0, -.38, .28), f); } if (fold > 0) tieUp(); rings[2].visible = three; const deep = under && !three && !apart; if (deep !== walled) setWalls(walled = deep);
+  cage.visible = arch.visible = !low() && !apart; title.visible = flatView; paper.visible = drop.visible = ruler.visible = flatView && !domed(); drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); place(); arrange();
   const mapZ = block.localToWorld(V(0, 0, ground(0, 0))).z, long = .5 * size * FAR / (FAR - mapZ), all = long + .03 + tenMiles.scale.x; bar.scale.x = long / .5; bar.position.x = (long - all) / 2; tenMiles.position.x = long + .03 - all / 2; // as long as 10 miles looks on the map behind it
 }
 /** Finds each label a spot on the sharp plane near where its place appears from straight ahead, then pushes apart any that touch. */
 let textSize = 1.1, walled = true;
 function arrange() {
-  const air_ = [], three = combo(), flatView = low(), home = three ? wallTurn : block, center = new THREE.Vector3(0, 0, 0), look = (v) => { const k = FAR / (FAR - v.z); return [v.x * k, MID + (v.y - MID) * k]; }; home.updateWorldMatrix(true, false); const [mx, my] = look(center.applyMatrix4(home.matrixWorld)), on = [];
+  const air_ = [], three = combo(), flatView = low() || apart > .5, home = three ? wallTurn : block, center = new THREE.Vector3(0, 0, 0), look = (v) => { const k = FAR / (FAR - v.z); return [v.x * k, MID + (v.y - MID) * k]; }; home.updateWorldMatrix(true, false); const [mx, my] = look(center.applyMatrix4(home.matrixWorld)), on = [];
   for (const c of callouts) {
-    if (c.kind === 'post') c.show = true; if (c.kind === 'plane') c.show = !!c.live && show.Planes && !three; if (c.kind === 'river') c.show = show['Rain paths']; if (c.kind === 'town') c.show = surface === 'Roads' || three; c.m.visible = c.show; if (!c.show) { c.now = null; continue; }
-    c.m.sized(c.base * textSize); c.from.copy(c.spot); if (three && c.kind === 'post') c.from.y = ground(c.spot.x, -c.spot.z) + .03; bent(c.from); c.from.applyMatrix4(home.matrixWorld); const [x, y] = look(c.from), w = c.m.scale.x - .25 * c.m.size, h = c.m.size * .8; let gx = x, gy = y;
-    if (c.kind === 'mark') gx = x - .1 - w / 2; else if (c.kind === 'compass') { if (flatView) { const d = Math.hypot(x - mx, y - my) || 1; gx += (x - mx) / d * .2; gy += (y - my) / d * .2; } else gy -= .1 + h / 2; } else gy = flatView ? y + .08 + h / 2 : Math.max(y + .2 + h / 2, .95);
-    (c.kind === 'plane' ? air_ : on).push(Object.assign(c, { gx, gy, w, h, px: x, py: y, fixed: c.kind === 'compass' }));
+    if (c.kind === 'post') c.show = true; if (c.kind === 'plane') c.show = !!c.live && show.Planes && !three; if (c.kind === 'river') c.show = lay('Rain paths'); if (c.kind === 'town') c.show = surface === 'Roads' || three;
+    const sh = apart ? SHEET[c.sheet ?? { plane: 'Sky', river: 'Water', town: 'Roads' }[c.kind] ?? 'Land'] : null; if (sh && !wanted(sh.name)) c.show = false; else if (sh && blown && c.kind === 'town') c.show = true; c.m.visible = c.show; if (!c.show) { c.now = null; continue; }
+    c.m.sized(c.base * textSize * (apart > .5 ? { post: .72, town: .78, plane: .88, river: .85 }[c.kind] ?? 1 : 1)); c.from.copy(c.spot); if (three && c.kind === 'post') c.from.y = ground(c.spot.x, -c.spot.z) + .03; bent(c.from); if (sh && (c.kind === 'town' || c.kind === 'river')) c.from.y *= 1 - .97 * pulled(); if (sh) sh.inner.updateWorldMatrix(true, false); c.from.applyMatrix4((sh ? sh.inner : home).matrixWorld); const [x, y] = look(c.from), w = c.m.scale.x - .25 * c.m.size, h = c.m.size * .8; let gx = x, gy = y;
+    if (c.kind === 'mark') gx = x - .1 - w / 2; else if (c.kind === 'sheet') gx = Math.min(x + .14 + w / 2, 1.7 - w / 2); else if (c.kind === 'compass') { if (flatView) { const d = Math.hypot(x - mx, y - my) || 1; gx += (x - mx) / d * .2; gy += (y - my) / d * .2; } else gy -= .1 + h / 2; } else gy = flatView ? y + .08 + h / 2 : Math.max(y + .2 + h / 2, .95);
+    (c.kind === 'plane' ? air_ : on).push(Object.assign(c, { gx, gy, w, h, px: x, py: y, fixed: c.kind === 'compass' || c.kind === 'sheet' }));
   }
   if (!flatView) { // names float in the open air: each tries many places and takes the one that touches the fewest names, lines and posts
     const names = on.filter((c) => ['post', 'town', 'river'].includes(c.kind)).sort((a, b) => (a.kind === b.kind ? b.py - a.py : a.kind === 'post' ? -1 : b.kind === 'post' ? 1 : b.py - a.py)), placed = on.filter((c) => c.kind === 'mark').map((c) => ({ gx: c.gx, gy: c.gy, w: c.w, h: c.h, px: c.px, py: c.py, mark: true })), dots = names.map((c) => [c, c.px, c.py]);
@@ -389,7 +428,7 @@ function arrange() {
 }
 const UP = new THREE.Vector3(0, 1, 0), reach3 = new THREE.Vector3(), turned = new THREE.Quaternion(), thick = new THREE.Vector3(), lineAt = new THREE.Matrix4(), lines = new THREE.InstancedMesh(lineGeo, flat('#fff', { transparent: true, opacity: .75, depthTest: false }), callouts.length); lines.material.userData.straight = true; lines.renderOrder = 18; lines.frustumCulled = false; scene.add(lines); callouts.forEach((c, i) => lines.setColorAt(i, new THREE.Color(c.color)));
 /** Eases the labels to their places and draws each line from the real spot to its label. */
-function settle(f) { callouts.forEach((c, i) => { if (!c.show || !c.now) { lines.setMatrixAt(i, lineAt.makeScale(0, 0, 0)); return; } c.now.lerp(c.goal, f); c.m.position.copy(c.now); const end = reach3.copy(c.now); if (c.kind === 'mark') end.x += c.w / 2 + .02; else end.y += (c.now.y > look2(c.from) ? -1 : 1) * c.h * .5; end.sub(c.from); const long = end.length(); turned.setFromUnitVectors(UP, long > 1e-4 ? end.divideScalar(long) : UP); lines.setMatrixAt(i, lineAt.compose(c.from, turned, thick.set(.0055, long, .0055))); }); lines.instanceMatrix.needsUpdate = true; }
+function settle(f) { callouts.forEach((c, i) => { if (!c.show || !c.now) { lines.setMatrixAt(i, lineAt.makeScale(0, 0, 0)); return; } c.now.lerp(c.goal, f); c.m.position.copy(c.now); const end = reach3.copy(c.now); if (c.kind === 'mark') end.x += c.w / 2 + .02; else if (c.kind === 'sheet') end.x -= c.w / 2 + .02; else end.y += (c.now.y > look2(c.from) ? -1 : 1) * c.h * .5; end.sub(c.from); const long = end.length(); turned.setFromUnitVectors(UP, long > 1e-4 ? end.divideScalar(long) : UP); lines.setMatrixAt(i, lineAt.compose(c.from, turned, thick.set(.0055, long, .0055))); }); lines.instanceMatrix.needsUpdate = true; }
 const look2 = (v) => MID + (v.y - MID) * FAR / (FAR - v.z);
 
 // --- Made-up lightning and its thunder. Each strike is worked out from the clock alone. ---
@@ -411,7 +450,7 @@ function lightning(t) {
   strikes.forEach((b, k) => {
     const n = newest - ((newest - k) % 3 + 3) % 3, age = t - n * EVERY, on = storm && n >= 0 && heavy.length > 0; b.g.visible = on && age < .9; b.shell.visible = on && age * SPEED < REACH; if (!on) return;
     const [x, y] = heavy[Math.floor(rand(n, 11) * heavy.length)], z = ground(x, y), size = Math.max(.001, age * SPEED), far = Math.hypot(x, y);
-    b.g.position.copy(V(x, y, z)); b.g.scale.set(1, RZ - z, 1); b.g.rotation.y = n * 2; b.core.opacity = Math.min(1, Math.max(0, 1.5 - age / .6)); b.glow.opacity = .45 * Math.max(0, 1 - age / .9);
+    b.g.position.copy(V(x, y, z)); b.g.scale.set(1, (RZ - z) * (1 - .7 * pulled()), 1); b.g.rotation.y = n * 2; b.core.opacity = Math.min(1, Math.max(0, 1.5 - age / .6)); b.glow.opacity = .45 * Math.max(0, 1 - age / .9);
     b.shell.position.copy(V(x, y, z)); b.shell.scale.setScalar(size); const u = b.shell.material.uniforms; u.at.value.copy(b.shell.position); u.size.value = size; u.fade.value = Math.sqrt(Math.max(0, 1 - size / REACH));
     const since = age - far / SPEED; if (far < REACH && since > 0 && since < .8) { ball.visible = true; ball.scale.setScalar(1 + since); ball.material.opacity = .8 * (1 - since / .8); }
     if (k === ((newest % 3) + 3) % 3 && n !== told) { told = n; const mi = far * BOX; $('thunder').textContent = `Lightning ${mi.toFixed(0)} miles from Charlotte. ${far < REACH ? `The thunder would take ${Math.round(mi * 1609.344 / 343)} seconds to arrive, shown ${QUICK} times faster.` : 'Too far to hear.'}`; }
@@ -423,9 +462,10 @@ let told = null;
 // --- Live planes, from adsb.lol through serve.py. Between updates each one glides on at its last speed and heading. ---
 const FLEET = 60, PAST = 40, PINK = '#ff6fae', wings = mergeGeometries([new THREE.CylinderGeometry(.0065, .0045, .085, 8).rotateX(-Math.PI / 2), new THREE.BoxGeometry(.088, .003, .017).translate(0, 0, .004), new THREE.BoxGeometry(.034, .003, .011).translate(0, 0, .037), new THREE.BoxGeometry(.003, .02, .013).translate(0, .01, .036)]);
 const pool = (geo, n, more, order, to) => { const m = new THREE.InstancedMesh(geo, flat(PINK, more), n); m.frustumCulled = false; m.count = 0; m.renderOrder = order; to.add(m); return m; };
-const jets = pool(wings, FLEET, {}, 0, block), stems = pool(new THREE.CylinderGeometry(.0016, .0016, 1, 4, 6, true).translate(0, .5, 0), FLEET, { transparent: true, opacity: .45 }, 4, block), wakes = pool(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).translate(0, .5, 0), FLEET * PAST, { transparent: true, opacity: .7 }, 4, block), wallJets = pool(wings, FLEET, {}, 0, wallTurn); wallJets.instanceMatrix = jets.instanceMatrix;
+const jets = pool(wings, FLEET, {}, 0, SHEET.Sky.inner), stems = pool(new THREE.CylinderGeometry(.0016, .0016, 1, 4, 6, true).translate(0, .5, 0), FLEET, { transparent: true, opacity: .45 }, 4, block), wakes = pool(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true).translate(0, .5, 0), FLEET * PAST, { transparent: true, opacity: .7 }, 4, SHEET.Sky.inner), wallJets = pool(wings, FLEET, {}, 0, wallTurn); wallJets.instanceMatrix = jets.instanceMatrix;
 const LINES = { AAL: 'American', JIA: 'American', ENY: 'American', PDT: 'American', DAL: 'Delta', EDV: 'Delta', UAL: 'United', SWA: 'Southwest', FFT: 'Frontier', NKS: 'Spirit', JBU: 'JetBlue', ASA: 'Alaska', RPA: 'Republic', SKW: 'SkyWest', GJS: 'GoJet', FDX: 'FedEx', UPS: 'UPS', DLH: 'Lufthansa', BAW: 'British', EJA: 'NetJets', LXJ: 'Flexjet', MXY: 'Breeze', ACA: 'Air Canada', JZA: 'Air Canada' };
 const nameOf = (p) => { if (!p.flight) return p.kind === 'helicopter' ? 'Helicopter' : 'Private plane'; const line = LINES[p.flight.slice(0, 3)]; return line ? `${line} ${p.flight.slice(3)}` : p.flight; };
+const tagOf = (p) => (blown ? `${nameOf(p)}, ${Math.max(1, Math.round(p.pos[2] / 1000))}k ft` : nameOf(p)); // on a flat sheet, the label has to say how high
 const fleet = new Map(), STALE = 75; let gap = 0, asOf = 0, feedError = null, lastTrail = 0, lastTags = 0; // gap: this computer's clock against the feed's
 const secs = () => Date.now() / 1000 - gap;
 function glide(p, t) { const dt = clamp(t - p.at, 0, STALE) / 3600, a = p.track * RAD, [x, y] = miles(p.lat, p.lon); return [(x + Math.sin(a) * p.mph * dt) / BOX, (y + Math.cos(a) * p.mph * dt) / BOX, p.ft + p.climb * Math.min(dt * 60, .5)]; }
@@ -433,7 +473,7 @@ function glide(p, t) { const dt = clamp(t - p.at, 0, STALE) / 3600, a = p.track 
 function landed(list, now) {
   gap = Date.now() / 1000 - now; const t = secs(); for (const p of list) { const was = fleet.get(p.id), to = glide(p, t), off = was ? was.pos.map((v, i) => v - to[i]) : [0, 0, 0]; fleet.set(p.id, { ...p, pos: to, off: Math.hypot(off[0], off[1]) > .25 ? [0, 0, 0] : off, trail: was?.trail ?? [] }); }
 }
-const inBlock = (x, y) => clamp((1 - Math.max(Math.abs(x), Math.abs(y))) / .04, 0, 1), flyAt = ([x, y, ft]) => V(x, y, Math.max(ground(x, y) + .025, low() ? air(up(ft)) : up(ft)));
+const inBlock = (x, y) => clamp((1 - Math.max(Math.abs(x), Math.abs(y))) / .04, 0, 1), flyAt = ([x, y, ft]) => V(x, y, mix([Math.max(ground(x, y) + .025, low() ? air(up(ft)) : up(ft))], [.05 + up(ft) * .07], pulled())[0]);
 function fly() {
   const t = secs(), on_ = show.Planes, mark = t - lastTrail > 4, flying = []; if (mark) lastTrail = t; let n = 0, w = 0;
   for (const [id, p] of fleet) {
@@ -442,11 +482,11 @@ function fly() {
     runQ.setFromAxisAngle(UP, -p.track * RAD); jets.setMatrixAt(n, runM.compose(at, runQ, runS.setScalar(size * (p.flight ? 1.7 : 1.2)))); const foot = V(p.pos[0], p.pos[1], ground(p.pos[0], p.pos[1])); stems.setMatrixAt(n++, runM.compose(foot, runQ.identity(), runS.set(1, Math.max(.001, at.y - foot.y), 1)));
     for (let i = 0; i < p.trail.length; i++) { const a = p.trail[i], b = p.trail[i + 1] ?? p.pos; if (!inBlock(a[0], a[1]) || !inBlock(b[0], b[1])) continue; runAt.copy(flyAt(a)); runTo.copy(flyAt(b)).sub(runAt); const long = runTo.length(); if (long < 1e-5) continue; const r = .006 * (i + 1 + PAST - p.trail.length) / PAST; wakes.setMatrixAt(w++, runM.compose(runAt, runQ.setFromUnitVectors(UP, runTo.divideScalar(long)), runS.set(r, long, r))); }
   }
-  jets.count = wallJets.count = stems.count = n; wakes.count = w; stems.visible = !above(); wallJets.visible = combo(); for (const m of [jets, stems, wakes]) m.instanceMatrix.needsUpdate = true;
+  jets.count = wallJets.count = stems.count = n; wakes.count = w; stems.visible = !above() && !apart; wallJets.visible = combo(); for (const m of [jets, stems, wakes]) m.instanceMatrix.needsUpdate = true;
   const fresh = t - lastTags > 1.5; for (const c of tags) if (c.live) { const p = fleet.get(c.live); if (p?.spot && flying.includes(p)) c.spot.copy(p.spot); else c.live = null; }
   if (fresh) { // airline flights first, nearest to Charlotte first; a plane keeps its label while it has one
-    lastTags = t; const worth = (p) => (p.flight ? 0 : 1) + Math.hypot(p.pos[0], p.pos[1]) - (tags.some((c) => c.live === p.id) ? .15 : 0), best = flying.filter((p) => inBlock(p.pos[0], p.pos[1]) > .6).sort((a, b) => worth(a) - worth(b)).slice(0, TAGS), ids = new Set(best.map((p) => p.id)); for (const c of tags) if (c.live && !ids.has(c.live)) c.live = null;
-    for (const p of best) if (!tags.some((c) => c.live === p.id)) { const c = tags.find((c_) => !c_.live); c.live = p.id; c.now = null; c.m.say(nameOf(p)); c.spot.copy(p.spot); } arrange();
+    lastTags = t; const worth = (p) => (p.flight ? 0 : 1) + Math.hypot(p.pos[0], p.pos[1]) - (tags.some((c) => c.live === p.id) ? .15 : 0), best = flying.filter((p) => inBlock(p.pos[0], p.pos[1]) > .6).sort((a, b) => worth(a) - worth(b)).slice(0, blown ? 4 : TAGS), ids = new Set(best.map((p) => p.id)); for (const c of tags) if (c.live && !ids.has(c.live)) c.live = null;
+    for (const p of best) if (!tags.some((c) => c.live === p.id)) { const c = tags.find((c_) => !c_.live); c.live = p.id; c.now = null; c.m.say(tagOf(p)); c.spot.copy(p.spot); } for (const c of tags) if (c.live) c.m.say(tagOf(fleet.get(c.live))); arrange();
     const note = $('flying'); note.hidden = !on_; const clockIn = asOf && new Date(asOf * 1000).toLocaleTimeString('en-US', { timeZone: D.tz, hour: 'numeric', minute: '2-digit' }), top3 = flying.length && flying.reduce((a, b) => (b.pos[2] > a.pos[2] ? b : a)), text = flying.length ? `${flying.length} aircraft overhead, live at ${clockIn}. Highest: ${nameOf(top3)} at ${(Math.round(top3.pos[2] / 100) * 100).toLocaleString('en-US')} ft. The time slider doesn’t move planes.${feedError ? ' ' + feedError : ''}` : feedError ?? (asOf ? `No planes overhead at ${clockIn}.` : 'Looking for planes…'); if (note.textContent !== text) note.textContent = text;
   }
 }
@@ -481,7 +521,7 @@ async function weather() {
 }
 
 // --- Controls. They stay on this page while the block is on the Portrait. ---
-let tipTo = 0, foldTo = 0, bulgeTo = 0, leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matches, lean = 0;
+let tipTo = 0, foldTo = 0, bulgeTo = 0, apartTo = 0, leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matches, lean = 0;
 delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; delete show['City lights']; show['City lights'] = true; delete show.People; show.People = false; delete show['Rain paths']; show['Rain paths'] = true; delete show.Planes; show.Planes = true; show['Made-up rain'] = made;
 for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Made-up rain' && show[name] && steps[on].frame == null) on = NOW; explain(); draw(); }; $('layers').append(b); }
 [...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; skyNote(); $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('letters').oninput = (e) => { textSize = +e.target.value; arrange(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
@@ -490,14 +530,18 @@ function explain() {
   const key = $('key'); key.replaceChildren(); const row = (c, t) => { const p = el('p'), i = el('i'); i.style.background = c; p.append(i, t); key.append(p); }, here = G.rock.find((s) => s.polys.some((poly) => { let hit = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [y1, x1] = ring[i], [y2, x2] = ring[j]; if ((y1 > D.lat) !== (y2 > D.lat) && D.lon < (x2 - x1) * (D.lat - y1) / (y2 - y1) + x1) hit = !hit; } return hit; }));
   if (surface === 'Rock') { for (const [n, c, t] of ROCKS) row(rgb(c), `${n}: ${t}`); if (here) key.append(el('p', `Under central Charlotte: ${rockOf(here)[0].toLowerCase()}, ${Math.round(here.ages[1])} to ${Math.round(here.ages[0])} million years old.`)); }
   if (bulgeTo) key.append(el('p', 'The same map, wrapped over a ball so the middle comes out toward you. The bend is for looks: the real Earth drops only about 270 feet over 20 miles. Grid squares are 5 miles wide.'));
+  if (blown) key.append(el('p', `Every sheet is the same 40-mile square, and dotted lines join the same place on each. The gaps are only for looks, so heights between sheets mean nothing.${chosen.Rain && !rainSheet.visible ? ' The Rain sheet is empty because there’s no rain on the radar at this time.' : ''}${wanted('Wind') && !(mph > 0) ? ' The Wind sheet has no arrows because the air is calm.' : ''}`));
   if (foldTo) key.append(el('p', `Each line joins one place on the map, the land and the rock. The yellow ring is 10 miles from Charlotte. The map shows ${surface === 'Roads' ? 'the land' : 'streets'}; Ground changes the land.`));
-  if (show['Rain paths']) { row(RIVERS[0][1], 'Creeks that reach the Catawba River'); row(RIVERS[1][1], 'Creeks that reach the Rocky River'); key.append(el('p', `The dashed line is the divide between them. ${rainKey === 'dry' || rainKey == null ? 'It’s dry at this time. Turn on Made-up storm to watch rain run off.' : 'The beads show the way rain runs once it lands, sped up thousands of times.'}`)); }
-  if (show.People) key.append(el('p', `Each spike is a square 0.4 miles wide, as tall as the number of people living in it. The tallest is ${fullest.toLocaleString('en-US')}. All together: ${(Math.round(folk.reduce((a, b) => a + b, 0) / 1e4) / 100).toFixed(2)} million. 2020 Census.`));
+  if (blown ? wanted('Water') : show['Rain paths']) { row(RIVERS[0][1], 'Creeks that reach the Catawba River'); row(RIVERS[1][1], 'Creeks that reach the Rocky River'); key.append(el('p', `The dashed line is the divide between them. ${rainKey === 'dry' || rainKey == null ? 'It’s dry at this time. Turn on Made-up storm to watch rain run off.' : 'The beads show the way rain runs once it lands, sped up thousands of times.'}`)); }
+  if (blown ? wanted('People') : show.People) key.append(el('p', `Each spike is a square 0.4 miles wide, as tall as the number of people living in it. The tallest is ${fullest.toLocaleString('en-US')}. All together: ${(Math.round(folk.reduce((a, b) => a + b, 0) / 1e4) / 100).toFixed(2)} million. 2020 Census.`));
   if (surface === 'Topo') key.append(el('p', 'A line for every 100 feet of height, darker every 500. The heights are 425 feet apart.'));
   if (surface === 'Particles') key.append(el('p', 'Each bead is a spot on the land: blue is low, red and white are high.'));
 }
 for (const n in names) { const b = el('button', names[n]); b.type = 'button'; b.setAttribute('aria-pressed', n === surface); b.onclick = () => { surface = n; [...$('grounds').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); explain(); draw(); }; $('grounds').append(b); }
-const look3 = (v) => { tipTo = +(v === 'top' || v === 'dome'); foldTo = +(v === 'combo'); bulgeTo = +(v === 'dome'); for (const id of ['side', 'top', 'dome', 'combo']) press(id, id === v); explain(); }; for (const id of ['side', 'top', 'dome', 'combo']) $(id).onclick = () => look3(id); $('under').onclick = () => { under = !under; press('under', under); turn(); };
+const look3 = (v) => { tipTo = +(v === 'top' || v === 'dome'); foldTo = +(v === 'combo'); bulgeTo = +(v === 'dome'); blown = v === 'apart'; apartTo = blown ? $('pull').value / 100 : 0; lastTags = 0; $('parting').hidden = !blown; $('deep').hidden = blown; for (const b of $('layers').children) b.hidden = blown && ['Radar', 'Wind', 'People', 'Rain paths'].includes(b.textContent); for (const id of VIEWS) press(id, id === v); explain(); draw(); }; const VIEWS = ['side', 'top', 'dome', 'combo', 'apart'];
+$('pull').oninput = () => { apartTo = $('pull').value / 100; };
+for (const name of STACK) { const b = el('button', name); b.type = 'button'; b.onclick = () => { if (wanted(name) && STACK.filter(wanted).length < 3) return; chosen[name] = !wanted(name); dressSheets(steps[on]); sliding = true; explain(); }; $('sheets').append(b); }
+for (const id of VIEWS) $(id).onclick = () => look3(id); $('under').onclick = () => { under = !under; press('under', under); turn(); };
 const press = (id, v) => $(id).setAttribute('aria-pressed', v); press('still', still); $('lean').onclick = () => { leaning = !leaning; press('lean', leaning); }; $('still').onclick = () => { still = !still; press('still', still); };
 let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass').setPointerCapture(e.pointerId); }; $('glass').onpointermove = (e) => { if (held == null) return; yaw += (e.clientX - held) * .008; held = e.clientX; turn(); }; $('glass').onpointerup = $('glass').onpointercancel = () => { held = null; };
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
@@ -513,17 +557,18 @@ const spot = new THREE.Matrix4(), whole = new THREE.Vector3(1, 1, 1), none = new
 const wrap = (x, n) => ((x % n) + n) % n;
 function frame(ms) {
   if (last != null && !still) clockNow += Math.min(.1, (ms - last) / 1000); last = ms; const t = clockNow;
-  falling.forEach(([x, y, z, f], i) => { const h = (RZ - z - .1) * wrap(f - t * .35, 1), px = x - wind[0] * drift() * h, py = y - wind[1] * drift() * h; if (i < drops.count) drops.setMatrixAt(i, spot.compose(where.copy(V(px, py, z + .05 + h)), slant, Math.abs(px) < 1 && Math.abs(py) < 1 ? whole : none)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
+  falling.forEach(([x, y, z, f], i) => { const h = (RZ - z - .1) * wrap(f - t * .35, 1), px = x - wind[0] * drift() * h, py = y - wind[1] * drift() * h, tall = z + .05 + h, high = mix([tall], [.02 - (RZ - tall) * .2], pulled())[0]; if (i < drops.count) drops.setMatrixAt(i, spot.compose(where.copy(V(px, py, high)), slant, Math.abs(px) < 1 && Math.abs(py) < 1 ? whole : none)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
   // Arrows ride the wind across the block at a pace set by its speed, and shrink away at the edges.
-  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); const w = room * (1 - .5 * tip); a.scale.set(w, w, w * (.3 + .02 * mph)); }  if (!a.visible) a.scale.setScalar(0); a.updateMatrix(); arrowMesh.setMatrixAt(i, a.matrix); }); arrowMesh.visible = arrows.visible; arrowMesh.instanceMatrix.needsUpdate = true;
+  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, mix([ground(x, y) + .16], [.05], pulled())[0])); const w = room * (1 - .5 * tip); a.scale.set(w, w, w * (.3 + .02 * mph)); }  if (!a.visible) a.scale.setScalar(0); a.updateMatrix(); arrowMesh.setMatrixAt(i, a.matrix); }); arrowMesh.visible = arrows.visible; arrowMesh.instanceMatrix.needsUpdate = true;
   heat.forEach((g, i) => { g.rotation.y = t * 1.2 + i; }); // a turning spiral reads as rising heat
   lightning(t); runOff(t); pourDown(t); fly();
-  if (tip !== tipTo || fold !== foldTo || bulge !== bulgeTo) { const was = viewNow(), go = (v, to) => (still || Math.abs(to - v) < .035 ? to : v + Math.sign(to - v) * .035); tip = go(tip, tipTo); fold = go(fold, foldTo); bulge = go(bulge, bulgeTo); if (was !== viewNow()) { yaw = yaws[viewNow()]; turn(); draw(); } else turn(); }
+  if (sliding && apart === apartTo) turn(still ? 1 : .14);
+  if (tip !== tipTo || fold !== foldTo || bulge !== bulgeTo || apart !== apartTo) { const was = viewNow(), go = (v, to) => (still || Math.abs(to - v) < .035 ? to : v + Math.sign(to - v) * .035); tip = go(tip, tipTo); fold = go(fold, foldTo); bulge = go(bulge, bulgeTo); const shut = !apart; apart = go(apart, apartTo); if (shut !== !apart) draw(); if (was !== viewNow()) { yaw = yaws[viewNow()]; turn(); draw(); } else turn(); }
   settle(still ? 1 : .22);
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { tick, weather, get sky() { return sky; }, get on() { return on; }, radar, fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
+window.wxrTest = { SHEET, chosen, pull: (v) => { $('pull').value = v * 100; apart = apartTo = v; draw(); turn(); }, tick, weather, get sky() { return sky; }, get on() { return on; }, radar, fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; apart = apartTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
 explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame); radio(); setInterval(tick, 20000); weather();
 </script>
 </body>
