@@ -53,10 +53,9 @@ Object.assign(LKG, { targetX: 0, targetY: MID, targetZ: 0, targetDiam: DIAM, fov
 new LookingGlassWebXRPolyfill();
 
 const G = /*GROUND*/null;
-// The measured heights are 0.8 miles apart. This draws a smooth surface through them (Catmull-Rom), without adding detail.
-const M = 301, near = { radius: BOX, n: M, ft: (() => { const n = D.near.n, src = D.near.ft, low = Math.min(...src), out = new Float32Array(M * M), w = (t) => [-.5 * t + t * t - .5 * t ** 3, 1 - 2.5 * t * t + 1.5 * t ** 3, .5 * t + 2 * t * t - 1.5 * t ** 3, -.5 * t * t + .5 * t ** 3], c = (v) => clamp(v, 0, n - 1);
-  for (let j = 0; j < M; j++) { const v = j / (M - 1) * (n - 1), b = Math.min(n - 2, Math.floor(v)), wv = w(v - b); for (let i = 0; i < M; i++) { const u = i / (M - 1) * (n - 1), a = Math.min(n - 2, Math.floor(u)), wu = w(u - a); let h = 0; for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += wv[q] * wu[p] * src[c(b + q - 1) * n + c(a + p - 1)]; out[j * M + i] = Math.max(low, h); } } return out; })() };
-const TALL = 2.3, floor = Math.min(...D.near.ft) - 20, up = (ft) => TALL * Math.pow(clamp((ft - floor) / (TOP - floor), 0, 1.2), .6);
+// Fine heights, 425 feet apart, stored as tenths of a foot.
+const RELIEF = /*RELIEF*/null, M = RELIEF.n, near = { radius: BOX, n: M, ft: Float32Array.from(new Uint16Array(Uint8Array.from(atob(RELIEF.tenths), (c) => c.charCodeAt(0)).buffer), (v) => v / 10) }, LOWEST = near.ft.reduce((a, b) => Math.min(a, b));
+const TALL = 2.3, floor = LOWEST - 20, up = (ft) => TALL * Math.pow(clamp((ft - floor) / (TOP - floor), 0, 1.2), .6);
 const ground = (x, y) => up(groundAt(near, x * BOX, y * BOX)), V = (x, y, z) => new THREE.Vector3(x, z, -y); // east, north, up
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.xr.enabled = true; $('glass').append(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, .75, 1, 60), FAR = DIAM / 2 / Math.tan(FOV / 2 * RAD);
@@ -73,31 +72,35 @@ const rockOf = (shape) => ROCKS.find(([, , , test]) => test.test(shape.lith.spli
 const washed = (g, color, line = 1) => { g.fillStyle = g.strokeStyle = color; g.lineJoin = g.lineCap = 'round'; for (const w of G.water) { g.beginPath(); for (const ring of w.rings) trace(g, ring, false); g.fill('evenodd'); } g.lineWidth = line; g.beginPath(); for (const l of G.rivers) trace(g, l); g.stroke(); };
 const streets = (g, kinds) => { g.lineJoin = g.lineCap = 'round'; for (const pass of [0, 1]) for (const [k, casing, color, w] of kinds) { g.beginPath(); for (const l of G.roads) if (l.k === k) trace(g, l.line); g.strokeStyle = pass ? color : casing; g.lineWidth = pass ? w : w + 3; g.stroke(); } };
 /** Lines of equal height, traced square by square. */
-function contours(g, every, style) { for (let level = Math.ceil(Math.min(...D.near.ft) / every) * every; level < 1300; level += every) { g.beginPath(); for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const h = [near.ft[j * M + i], near.ft[j * M + i + 1], near.ft[(j + 1) * M + i + 1], near.ft[(j + 1) * M + i]], at = []; for (let e = 0; e < 4; e++) { const a = h[e], b = h[(e + 1) % 4]; if ((a < level) !== (b < level)) { const t = (level - a) / (b - a), [x1, y1] = [[0, 0], [1, 0], [1, 1], [0, 1]][e], [x2, y2] = [[1, 0], [1, 1], [0, 1], [0, 0]][e]; at.push([(i + x1 + (x2 - x1) * t) / (M - 1) * PX, (j + y1 + (y2 - y1) * t) / (M - 1) * PX]); } } for (let k = 0; k + 1 < at.length; k += 2) { g.moveTo(...at[k]); g.lineTo(...at[k + 1]); } } style(g, level); g.stroke(); } }
+function contours(g, every, style) { for (let level = Math.ceil(LOWEST / every) * every; level < 1300; level += every) { g.beginPath(); for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const h = [near.ft[j * M + i], near.ft[j * M + i + 1], near.ft[(j + 1) * M + i + 1], near.ft[(j + 1) * M + i]], at = []; for (let e = 0; e < 4; e++) { const a = h[e], b = h[(e + 1) % 4]; if ((a < level) !== (b < level)) { const t = (level - a) / (b - a), [x1, y1] = [[0, 0], [1, 0], [1, 1], [0, 1]][e], [x2, y2] = [[1, 0], [1, 1], [0, 1], [0, 0]][e]; at.push([(i + x1 + (x2 - x1) * t) / (M - 1) * PX, (j + y1 + (y2 - y1) * t) / (M - 1) * PX]); } } for (let k = 0; k + 1 < at.length; k += 2) { g.moveTo(...at[k]); g.lineTo(...at[k + 1]); } } style(g, level); g.stroke(); } }
 const heights = (g, color) => { const c = sheet(M, (q, n) => { const im = q.createImageData(n, n); for (let i = 0; i < n * n; i++) im.data.set([...color(near.ft[i]), 255], i * 4); q.putImageData(im, 0, 0); }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, PX, PX); };
 const GROUNDS = {
   Land: (g) => { heights(g, land); washed(g, '#4f86a8', 2); },
-  Topo: (g) => { heights(g, (ft) => mix([206, 220, 176], [244, 236, 214], clamp((ft - 480) / 420, 0, 1))); washed(g, '#7fb4d6', 2.5); streets(g, [['t', '#ffffff00', '#9b4a3c', 2], ['m', '#ffffff00', '#9b2f2a', 3.5]]); contours(g, 50, (q, l) => { q.strokeStyle = l % 250 ? '#a5703f' : '#7c4a1e'; q.lineWidth = l % 250 ? 1.6 : 3.6; }); },
+  Topo: (g) => { heights(g, (ft) => mix([206, 220, 176], [244, 236, 214], clamp((ft - 480) / 420, 0, 1))); washed(g, '#7fb4d6', 2.5); streets(g, [['t', '#ffffff00', '#9b4a3c', 2], ['m', '#ffffff00', '#9b2f2a', 3.5]]); contours(g, 100, (q, l) => { q.strokeStyle = l % 500 ? '#a5622c' : '#6e3b12'; q.lineWidth = l % 500 ? 1.9 : 3.4; }); },
   Particles: (g) => { g.fillStyle = '#080c18'; g.fillRect(0, 0, PX, PX); },
   Roads: (g) => { g.fillStyle = '#ebe7dc'; g.fillRect(0, 0, PX, PX); washed(g, '#8fc1de', 3); streets(g, [['p', '#b9b2a2', '#ffffff', 3], ['t', '#b98a2e', '#ffd766', 5], ['m', '#a8481f', '#f08a4b', 8]]); },
   Rock: (g) => { g.fillStyle = '#9a9a92'; g.fillRect(0, 0, PX, PX); for (const s of G.rock) { const [, c] = rockOf(s); g.beginPath(); for (const poly of s.polys) for (const ring of poly) trace(g, ring, true); g.fillStyle = rgb(c); g.fill('evenodd'); g.strokeStyle = '#2b2530'; g.lineWidth = 2.5; g.stroke(); } },
 };
-const maps = {}, painted = (name) => maps[name] ??= (() => { const c = sheet(PX, GROUNDS[name]), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
+const maps = {}, painted = (name) => maps[name] ??= (() => { const c = sheet(PX, GROUNDS[name]), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
 let surface = 'Land';
 
 // --- The ground itself ---
-const N = 101, q = (i) => i / (N - 1) * 2 - 1, land3 = new THREE.PlaneGeometry(2, 2, N - 1, N - 1), hAt = (i, j) => near.ft[clamp(j, 0, N - 1) * 3 * M + clamp(i, 0, N - 1) * 3];
+const N = 101, q = (i) => i / (N - 1) * 2 - 1, land3 = new THREE.PlaneGeometry(2, 2, N - 1, N - 1), hAt = (i, j) => near.ft[clamp(j, 0, N - 1) * 5 * M + clamp(i, 0, N - 1) * 5];
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = V(q(i), -q(j), up(hAt(i, j))); land3.attributes.position.setXYZ(j * N + i, p.x, p.y, p.z); }
-land3.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3)); const landMat = new THREE.MeshBasicMaterial({ vertexColors: true }); add(land3, landMat);
-/** The surface picture is multiplied by this: sunlight on the slopes, or the blue of night, bluer still where the ground is colder than the air. */
+const landMat = new THREE.MeshBasicMaterial({ lightMapIntensity: Math.PI * 1.25 }); add(land3, landMat);
+// Light is its own picture, as fine as the heights, and multiplies the surface picture. How far each spot sits above or
+// below the land around it is worked out once, so valleys stay a little darker and ridges lighter from any direction.
+const lightData = new Uint8Array(M * M * 4), lightPic = new THREE.DataTexture(lightData, M, M); lightPic.colorSpace = THREE.SRGBColorSpace; lightPic.flipY = true; lightPic.magFilter = THREE.LinearFilter; lightPic.minFilter = THREE.LinearMipmapLinearFilter; lightPic.generateMipmaps = true; lightPic.anisotropy = 2; landMat.lightMap = lightPic;
+const perch = (() => { const R = 9, pass = (src, step, line) => { const out = new Float32Array(M * M); for (let k = 0; k < M; k++) { let sum = 0; const at = (i) => src[clamp(i, 0, M - 1) * step + k * line]; for (let i = -R; i <= R; i++) sum += at(i); for (let i = 0; i < M; i++) { out[i * step + k * line] = sum / (2 * R + 1); sum += at(i + R + 1) - at(i - R); } } return out; }; let b = near.ft; for (let t = 0; t < 2; t++) b = pass(pass(b, 1, M), M, 1); return near.ft.map((v, i) => clamp((v - b[i]) / 130, -.3, .22)); })();
+/** Sunlight on the slopes, or the blue of night, bluer still where the ground is colder than the air. */
 function paint(s) {
-  const flatMap = surface === 'Roads', paper = tip > .5, a = (paper ? 315 : s.sun[0]) * RAD, e = paper ? 42 * RAD : Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), frost = s.night && s.ground < s.f - 2, dark = frost ? [.36, .52, .92] : [.4, .46, .72], c = new THREE.Color();
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const dx = (hAt(i + 1, j) - hAt(i - 1, j)) * 1.02, dy = (hAt(i, j - 1) - hAt(i, j + 1)) * 1.02, slope = (dx * Math.sin(a) + dy * Math.cos(a)) / 170;
-    let v = paper ? clamp(.93 - .4 * slope, .35, 1.25) : s.night ? 1 : clamp(.62 + .5 * glow * (Math.sin(e) - slope * Math.cos(e)), .32, 1.25) * 1.12; if (flatMap) v = mix([1], [v], .45)[0];
-    const t = s.night ? dark : mix([1.02, .8, .66], [1, 1, 1], .4 + .6 * glow); c.setRGB(...t.map((x) => Math.min(1.25, x * v)), THREE.SRGBColorSpace); land3.attributes.color.setXYZ(j * N + i, c.r, c.g, c.b);
+  const paper = tip > .5, a = (paper ? 315 : s.sun[0]) * RAD, e = paper ? 42 * RAD : Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), frost = s.night && s.ground < s.f - 2, dark = frost ? [.36, .52, .92] : [.4, .46, .72], t = (s.night ? dark : mix([1.02, .8, .66], [1, 1, 1], .4 + .6 * glow)).map((v) => v * 255 / 1.25), sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), h = near.ft;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const k = j * M + i, w = i ? k - 1 : k, r = i < M - 1 ? k + 1 : k, n = j ? k - M : k, d = j < M - 1 ? k + M : k, lean = ((h[r] - h[w]) * sa + (h[n] - h[d]) * ca) / 62, slope = lean / Math.sqrt(1 + lean * lean * .35);
+    let v = (paper ? .95 - .5 * slope : s.night ? 1 - .12 * slope : (.62 + .5 * glow * (se - slope * .8 * ce)) * 1.12) * (1 + perch[k]); v = clamp(v, .3, 1.25); if (surface === 'Roads' || surface === 'Topo') v = .5 + .5 * v;
+    const at = k * 4; lightData[at] = t[0] * v; lightData[at + 1] = t[1] * v; lightData[at + 2] = t[2] * v; lightData[at + 3] = 255;
   }
-  land3.attributes.color.needsUpdate = true;
+  lightPic.needsUpdate = true;
 }
 // Particles: one small bead for each spot on the land, colored by height.
 const BEADS = 110, beads = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.01), flat('#fff'), BEADS * BEADS), RAMP = [[450, [64, 120, 255]], [600, [54, 214, 226]], [720, [140, 240, 130]], [840, [255, 222, 90]], [1000, [255, 140, 80]], [1250, [255, 250, 245]]];
@@ -189,7 +192,7 @@ const yaws = [yaw, 0];
 function turn() { // the height marks go on whichever edge is at the left
   const flatView = tip > .5; yaws[+flatView] = yaw; block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
   const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a)); for (const [m, ft] of marks) { m.position.copy(V(...left, up(ft))); m.visible = !flatView; } for (const [m, mi] of deepMarks) { m.position.copy(V(...left, -down(mi))); m.visible = !flatView && under; }
-  for (const [m, x, y] of compass) { m.position.copy(V(x, y, flatView || !under ? 0 : -.3)); m.visible = flatView || (depth(x, y) < .5 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
+  for (const [m, x, y] of compass) { const out = flatView ? 1.07 : 1; m.position.copy(V(x * out, y * out, flatView || !under ? 0 : -.3)); m.visible = flatView || (depth(x, y) < .5 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
   const fit = 1.4 / (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw))), k = tip * tip * (3 - 2 * tip), size = mix([.88], [fit], k)[0]; tilted.scale.setScalar(size); tilted.rotation.x = mix([TILT], [Math.PI / 2], k)[0]; tilted.position.set(.13 * (1 - k), mix([.08], [MID + .08], k)[0], -.3 * k);
   cage.visible = arch.visible = !flatView; paper.visible = drop.visible = title.visible = ruler.visible = flatView; drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); for (const t of posts) { t.center.y = flatView ? -.45 : .5; t.scale.set(t.wide * (flatView ? .7 : 1), .17 * (flatView ? .7 : 1), 1); } for (const t of townSigns) t.center.y = flatView ? -.1 : .5; place();
 }
@@ -231,7 +234,7 @@ const names = { Land: 'Land', Topo: 'Topo lines', Particles: 'Particles', Roads:
 function explain() {
   const key = $('key'); key.replaceChildren(); const row = (c, t) => { const p = el('p'), i = el('i'); i.style.background = c; p.append(i, t); key.append(p); }, here = G.rock.find((s) => s.polys.some((poly) => { let hit = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [y1, x1] = ring[i], [y2, x2] = ring[j]; if ((y1 > D.lat) !== (y2 > D.lat) && D.lon < (x2 - x1) * (D.lat - y1) / (y2 - y1) + x1) hit = !hit; } return hit; }));
   if (surface === 'Rock') { for (const [n, c, t] of ROCKS) row(rgb(c), `${n}: ${t}`); if (here) key.append(el('p', `Under central Charlotte: ${rockOf(here)[0].toLowerCase()}, ${Math.round(here.ages[1])} to ${Math.round(here.ages[0])} million years old.`)); }
-  if (surface === 'Topo') key.append(el('p', 'A line for every 50 feet of height, darker every 250. The heights were measured 0.8 miles apart, so small hills are missing.'));
+  if (surface === 'Topo') key.append(el('p', 'A line for every 100 feet of height, darker every 500. The heights are 425 feet apart.'));
   if (surface === 'Particles') key.append(el('p', 'Each bead is a spot on the land: blue is low, red and white are high.'));
 }
 for (const n in names) { const b = el('button', names[n]); b.type = 'button'; b.setAttribute('aria-pressed', n === surface); b.onclick = () => { surface = n; [...$('grounds').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); explain(); draw(); }; $('grounds').append(b); }
@@ -241,7 +244,7 @@ let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass'
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
 const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
 renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
-$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
+$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
 function aim(cam, angle) { const x = Math.tan(angle) * FAR, h = Math.tan(FOV / 2 * RAD) * cam.near, w = h * .75, off = -x / FAR * cam.near; cam.position.set(x, MID, FAR); cam.projectionMatrix.makePerspective(off - w, off + w, h, -h, cam.near, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(); }

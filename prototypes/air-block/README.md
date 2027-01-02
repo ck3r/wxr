@@ -15,7 +15,7 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 
 ## The ground in `portrait.html`
 
-`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it before `build.mjs`.
+`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it and `relief.mjs` before `build.mjs`.
 
 - **Rock:** the states' geologic maps through Macrostrat (CC BY 4.0). Mapped at the surface only, so the walls draw each
   rock straight down and fade it out. The crust's bottom, about 23 miles, comes from seismic studies of the Carolina
@@ -23,7 +23,9 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 - **Roads, water, towns:** OpenStreetMap contributors (ODbL).
 - **Sun and moon** ride an arch a third of the way in from the south edge. Their place along it is real; its height isn't.
 - **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
-- **Needs finer heights:** they're 0.8 miles apart, too coarse for a crisp relief map.
+- **Heights:** `node relief.mjs` fetches 25 public Terrain Tiles from AWS (3 MB, kept in the temp folder) and writes
+  `relief.json`, with a height every 425 feet. They agree with the older coarse heights to about 17 ft, and run about
+  19 ft lower, most likely because those were measured over treetops.
 
 ## On the Looking Glass Portrait
 
