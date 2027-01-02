@@ -32,6 +32,9 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   Checked against USGS: 99.9% of spots leave by the right basin, and 91% of mapped river spots have a worked-out creek within
   850 ft. Blue creeks belong to the Catawba, violet to the Rocky River, and the dashed line is the USGS divide. Beads show the
   way, not the speed. Storm drains and pipes in the city aren't included.
+- **Planes** are live from adsb.lol (ODbL), updated every 30 seconds and glided along in between. Airline flights show their
+  number; private aircraft don't show a tail number. Planes on the ground are left out. The feed can't be called from a web
+  page, so `prototypes/serve.py` fetches it. Without a key it allows 500 requests a day, about 4 hours of planes.
 - **Dome** wraps the top-down map over a ball, so the middle comes out of the glass and spikes fan outward. The bend is for
   looks: the real Earth drops about 270 ft over 20 miles. Heights are halved, and there's no scale bar because the bend
   squeezes the edges; the grid squares are 5 miles instead.
@@ -45,7 +48,8 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 ## On the Looking Glass Portrait
 
 1. Start Looking Glass Bridge.
-2. Open `portrait.html` in Chrome. It needs the internet for three.js and Looking Glass's library.
+2. From the repo, run `python prototypes/serve.py --open` and use the page it opens, in Chrome. Double-clicking `portrait.html`
+   also works, without planes. Both need the internet for three.js and Looking Glass's library.
 3. Click **Open on the Looking Glass**. If the window opens on the main screen, drag it to the Portrait and double-click it.
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.
