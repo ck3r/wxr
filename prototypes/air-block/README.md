@@ -32,6 +32,9 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   Checked against USGS: 99.9% of spots leave by the right basin, and 91% of mapped river spots have a worked-out creek within
   850 ft. Blue creeks belong to the Catawba, violet to the Rocky River, and the dashed line is the USGS divide. Beads show the
   way, not the speed. Storm drains and pipes in the city aren't included.
+- **Dome** wraps the top-down map over a ball, so the middle comes out of the glass and spikes fan outward. The bend is for
+  looks: the real Earth drops about 270 ft over 20 miles. Heights are halved, and there's no scale bar because the bend
+  squeezes the edges; the grid squares are 5 miles instead.
 - **Combo** stacks the same square three times: a standing street map, the land with its weather, and the rock. West is at the
   left on all three, and each line joins one place on every layer. The map shows the land instead if Ground is set to roads.
   The yellow ring is 10 miles from Charlotte. Underground turns the rock sheet on and off.
