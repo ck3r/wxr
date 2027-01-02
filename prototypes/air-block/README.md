@@ -15,15 +15,18 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 
 ## The ground in `portrait.html`
 
-`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it and `relief.mjs` before `build.mjs`.
+`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it, `people.py` and `relief.mjs` before `build.mjs`.
 
 - **Rock:** the states' geologic maps through Macrostrat (CC BY 4.0). Mapped at the surface only, so the walls draw each
   rock straight down and fade it out. The crust's bottom, about 23 miles, comes from seismic studies of the Carolina
   terrane (36 to 37 km; one study found 28 to 33). Weathered soil is drawn 100 ft thick; USGS reports 0 to 150 ft or more.
 - **Roads, water, towns:** OpenStreetMap contributors (ODbL).
 - **Sun and moon** ride an arch a third of the way in from the south edge. Their place along it is real; its height isn't.
-- **City lights** come on as the sun sets. They're drawn from main roads and town sizes, not measured. NASA's Black Marble
-  has real night lights, but its squares are about 1,600 ft wide, so it would look softer.
+- **People:** `python people.py` counts who lives in each fifth of a mile (2020 Census blocks through TIGERweb, public domain,
+  a few seconds) and writes `people.json`. Spikes stand on squares 0.4 miles wide; their height is people, not feet.
+- **City lights** use the same counts plus the main roads, and come on as the sun sets. They show where people live, so places
+  that are bright but have few residents, like the airport, offices and malls, look too dark. NASA's Black Marble has
+  measured night lights, in squares about 1,600 ft wide.
 - **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
 - **Heights:** `node relief.mjs` fetches 25 public Terrain Tiles from AWS (3 MB, kept in the temp folder) and writes
   `relief.json`, with a height every 425 feet. They agree with the older coarse heights to about 17 ft, and run about
