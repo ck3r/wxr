@@ -15,7 +15,7 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 
 ## The ground in `portrait.html`
 
-`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it, `people.py` and `relief.mjs` before `build.mjs`.
+`ground.py` collects the rock, roads, water and towns into `ground.json` (about 2 minutes). Run it, `people.py`, `relief.mjs` and then `flow.mjs` before `build.mjs`.
 
 - **Rock:** the states' geologic maps through Macrostrat (CC BY 4.0). Mapped at the surface only, so the walls draw each
   rock straight down and fade it out. The crust's bottom, about 23 miles, comes from seismic studies of the Carolina
@@ -28,6 +28,10 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   that are bright but have few residents, like the airport, offices and malls, look too dark. NASA's Black Marble has
   measured night lights, in squares about 1,600 ft wide.
 - **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
+- **Rain paths:** `node flow.mjs` works out which way water runs from every spot, from the heights alone, and writes `flow.json`.
+  Checked against USGS: 99.9% of spots leave by the right basin, and 91% of mapped river spots have a worked-out creek within
+  850 ft. Blue creeks belong to the Catawba, violet to the Rocky River, and the dashed line is the USGS divide. Beads show the
+  way, not the speed. Storm drains and pipes in the city aren't included.
 - **Combo** stacks the same square three times: a standing street map, the land with its weather, and the rock. West is at the
   left on all three, and each line joins one place on every layer. The map shows the land instead if Ground is set to roads.
   The yellow ring is 10 miles from Charlotte. Underground turns the rock sheet on and off.
