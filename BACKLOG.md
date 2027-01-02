@@ -67,6 +67,9 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 | L-5 | **Flat-screen version on wxr.fm.** Same scene, time on a scrubber; phone tilt as the "lean" | M | |
 | L-6 | **More instruments:** rain gauge, barometer with pressure trend, star/event layer (ISS, meteor showers, aurora), Stonehenge-style calendar, time-zone globe | L | one at a time |
 | L-7 | **"Size of" zoom-out.** Sky → atmosphere layers → planets, and down through the ground layers | L | icebox-ish |
+| L-8 | **Planes over the block.** Raise its top to about 45,000 ft and fly real aircraft through it. adsb.lol gives live positions and heights, 500 requests a day without a key, data under ODbL | M | source checked 2027-01-01; needs attribution and a server-side cache |
+| L-9 | **Real lightning in the block.** GOES-19's lightning mapper, public on AWS, a new file every 20 seconds. It sees flashes from above to within about 5 miles, not exact landing points | M | source checked 2027-01-01; files are NetCDF |
+| L-10 | **Shelves above the block:** aurora and magnetic storms (60 miles and up), then satellites (ISS near 260 miles, GPS 12,550, weather satellites 22,236). Each shelf needs its own width and a marked break in scale, because nothing in orbit stays over a 40-mile square for more than seconds | L | Kp is already fetched; orbits from CelesTrak; do after L-8 |
 
 ## B: Brand and home page
 

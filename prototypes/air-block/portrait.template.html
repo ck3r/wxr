@@ -25,9 +25,10 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <h1>Block of air <small id="moment"></small></h1>
   <label><span>Time: <b id="clock"></b></span><input type="range" id="time" min="0"></label>
   <label>Turn the block<input type="range" id="turn" min="-180" max="180" value="-28"></label>
-  <label>Depth <input type="range" id="depth" min="0.3" max="1.6" step="0.05" value="0.9"></label>
+  <label>Depth <input type="range" id="depth" min="0.3" max="1.6" step="0.01" value="1.06"></label>
   <div class="row" id="layers"></div>
   <div class="row"><button id="lean" type="button" aria-pressed="false">Preview leaning</button><button id="still" type="button" aria-pressed="false">Hold still</button></div>
+  <p class="soft" id="thunder"></p>
   <div id="slot"></div>
   <p class="soft" id="status">Loading the 3D libraries. This page needs the internet for them.</p>
   <p class="soft" id="foot"></p>
@@ -41,10 +42,10 @@ import { LookingGlassWebXRPolyfill, LookingGlassConfig as LKG } from 'https://un
 
 /*SHARED*/
 
-// What the display frames: 4.6 units tall around a point just above the block's middle. That point's plane is the
+// What the display frames, as tuned by eye on a real Portrait (2027-01-01). The plane through the middle of it is the
 // sharp one, so the temperature, the time and Charlotte's post all sit on it.
-const MID = 1.05, DIAM = 4.6, FOV = 14, TILT = 18 * RAD, CONE = 29 * RAD;
-Object.assign(LKG, { targetX: 0, targetY: MID, targetZ: 0, targetDiam: DIAM, fovy: FOV * RAD, depthiness: .9 });
+const MID = 1.05, DIAM = 4.6692536723687805, FOV = 48, TILT = 18 * RAD, CONE = 29 * RAD;
+Object.assign(LKG, { targetX: 0, targetY: MID, targetZ: 0, targetDiam: DIAM, fovy: FOV * RAD, trackballX: 0, trackballY: .01, depthiness: 1.06 });
 new LookingGlassWebXRPolyfill();
 
 const TALL = 2.3, floor = Math.min(...D.near.ft) - 20, up = (ft) => TALL * Math.pow(clamp((ft - floor) / (TOP - floor), 0, 1.2), .6);
@@ -97,15 +98,15 @@ fog.forEach((m) => { m.material.map = fogPic; });
 const edge = add(mergeGeometries(corners.map((c, i) => tube([V(...c, RZ), V(...corners[(i + 1) % 4], RZ)], .005, 1))), flat('#7fe0b0'));
 { const k = D.radar.miles, [ox, oy] = miles(D.radar.lat, D.radar.lon), uv = rainSheet.geometry.attributes.uv, p = rainSheet.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ((p.getX(i) * BOX - ox) / k + 1) / 2, ((-p.getZ(i) * BOX - oy) / k + 1) / 2); }
 const arrows = new THREE.Group(); block.add(arrows); const arrowGeo = mergeGeometries([new THREE.CylinderGeometry(.016, .016, .7, 8).translate(0, -.15, 0), new THREE.ConeGeometry(.05, .3, 12).translate(0, .35, 0)]).rotateX(-Math.PI / 2);
-for (const [x, y] of [[-.62, -.5], [.5, .55], [.62, -.45], [-.4, .62]]) add(arrowGeo, flat('#fff'), 0, arrows).position.copy(V(x, y, ground(x, y) + .16));
+for (let i = 0; i < 12; i++) add(arrowGeo, flat('#fff'), 0, arrows);
 const heat = [[-.2, -.72], [.28, -.2], [-.72, .1], [.74, .1], [.1, .5]].map(([x, y]) => { const g = new THREE.Group(); g.position.copy(V(x, y, ground(x, y) + .06)); add(mergeGeometries([tube(Array.from({ length: 33 }, (_, i) => new THREE.Vector3(.03 * Math.sin(i * .9), i / 32, 0)), .011, 64), new THREE.ConeGeometry(.035, .1, 10).translate(0, 1.03, 0)]), flat('#ff8a5c'), 0, g); block.add(g); return g; });
 const DROPS = 220, drops = new THREE.InstancedMesh(new THREE.BoxGeometry(.008, .09, .008), flat('#9fd0ff'), DROPS); drops.frustumCulled = false; block.add(drops);
 const sunBall = add(new THREE.SphereGeometry(.11, 24, 16), flat('#ffcc00')), halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(sheet(128, (c) => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, '#ffcc00aa'); g.addColorStop(1, '#ffcc0000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); })), transparent: true, depthWrite: false })); halo.scale.setScalar(.6); sunBall.add(halo);
-const moonBall = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true })); moonBall.scale.setScalar(.2); block.add(moonBall);
+const moonBall = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, alphaTest: .5 })); moonBall.scale.setScalar(.2); block.add(moonBall);
 const moonPic = (lit) => texture(sheet(128, (g) => { g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fillStyle = '#39415f'; g.fill(); g.beginPath(); g.arc(64, 64, 60, -Math.PI / 2, Math.PI / 2); g.ellipse(64, 64, 60 * Math.abs(1 - 2 * lit), 60, 0, Math.PI / 2, -Math.PI / 2, lit < .5); g.fillStyle = '#fff'; g.fill(); }));
 const body = (m, [az, alt]) => { m.visible = alt > -1; m.position.copy(V(Math.sin(az * RAD) * 1.15, Math.cos(az * RAD) * 1.15, .2 + 1.9 * Math.sin(Math.max(0, alt) * RAD))); };
 
-let falling = [];
+let falling = [], wind = [0, 0], mph = 0, storm = false; const slant = new THREE.Quaternion(), drift = () => Math.min(.5, .1 + .015 * mph); // how far rain moves sideways for each unit it falls
 function draw() {
   const s = steps[on], frame = show.Radar ? s.frame : null, made = show['Made-up rain'], pic = frame == null ? null : made ? madeUp : radar[frame].complete && radar[frame].naturalWidth ? radar[frame] : null;
   paint(s); scene.background = new THREE.Color(s.night ? '#05070f' : '#1c3a55');
@@ -113,7 +114,8 @@ function draw() {
   clouds.forEach((m, k) => { m.visible = show.Clouds && !!c && cover > 0; if (m.visible) { m.position.y = up(c.ft) + k * .025; m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = s.night ? .2 : .32; m.material.needsUpdate = true; } });
   fog.forEach((m) => { m.visible = s.fog; });
   rainSheet.visible = edge.visible = !!pic && (made || !!anyRain(frame)); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
-  arrows.visible = show.Wind && s.mph > 0 && s.from != null; for (const a of arrows.children) { a.rotation.y = -((s.from ?? 0) + 180) * RAD; a.scale.set(1, 1, .3 + .03 * s.mph); }
+  arrows.visible = show.Wind && s.mph > 0 && s.from != null; wind = s.from == null ? [0, 0] : [Math.sin((s.from + 180) * RAD), Math.cos((s.from + 180) * RAD)]; mph = s.mph; for (const a of arrows.children) a.rotation.y = -((s.from ?? 0) + 180) * RAD;
+  slant.setFromUnitVectors(new THREE.Vector3(0, -1, 0), V(wind[0] * drift(), wind[1] * drift(), -1).normalize()); storm = !!pic && made;
   const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat; g.scale.set(1, reach, 1); }
   falling = []; const wetDay = frame == null && s.rain >= 50 && s.kind !== 'past' && s.kind !== 'now'; wet ??= madeUp.getContext('2d').getImageData(0, 0, 440, 440).data;
   if ((pic && made) || wetDay) for (let i = 0; falling.length < DROPS && i < 1600; i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1, [ox, oy] = miles(D.radar.lat, D.radar.lon), px = 220 / D.radar.miles; if (wetDay || wet[(Math.round(220 - (y * BOX - oy) * px) * 440 + Math.round(220 + (x * BOX - ox) * px)) * 4 + 3]) falling.push([x, y, ground(x, y), rand(i, 3)]); }
@@ -126,31 +128,63 @@ function turn() { // the height marks go on whichever edge is at the left
   for (const [m, x, y] of compass) m.visible = depth(x, y) < .5 && side(x, y) > side(...left) + .25; $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
 }
 
+// --- Made-up lightning and its thunder. Each strike is worked out from the clock alone. ---
+// Sound covers a mile in about 5 seconds. Here it runs 10 times faster, and fades out at 10 miles, about as far as thunder carries.
+const EVERY = 3.4, QUICK = 10, REACH = 10 / BOX, SPEED = 343 / 1609.344 / BOX * QUICK, heavy = [];
+{ const px = madeUp.getContext('2d').getImageData(0, 0, 440, 440).data, [ox, oy] = miles(D.radar.lat, D.radar.lon), k = 220 / D.radar.miles; for (let y = -.9; y <= .9; y += .03) for (let x = -.9; x <= .9; x += .03) { const i = (Math.round(220 - (y * BOX - oy) * k) * 440 + Math.round(220 + (x * BOX - ox) * k)) * 4; const far = Math.hypot(x, y); if (px[i + 3] && far < .7 && (px[i] >= 200 || (px[i + 1] === 200 && far < .4))) heavy.push([x, y]); } }
+const boltGeo = (seed) => { const at = (i, k) => (i % 10 ? (rand(i, seed + k) - .5) * .09 : 0), line = (w, side) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 11 }, (_, i) => new THREE.Vector3(at(i, 1), i / 10, at(i, 2))), false, 'catmullrom', 0), 40, w, side); return g; }; return [line(.011, 6), line(.035, 8)]; };
+const strikes = [0, 1, 2].map((k) => {
+  const g = new THREE.Group(), [core, glow] = boltGeo(k * 7 + 3); add(core, flat('#ffffff', { transparent: true }), 12, g); add(glow, flat('#b9a7ff', { transparent: true, depthWrite: false }), 11, g); block.add(g);
+  // The shell is brightest at its rim and where it meets the ground, and stops at the block's walls.
+  const shell = add(new THREE.SphereGeometry(1, 64, 32, 0, Math.PI * 2, 0, Math.PI * .56), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, uniforms: { at: { value: new THREE.Vector3() }, size: { value: 0 }, fade: { value: 0 } },
+    vertexShader: 'uniform vec3 at; uniform float size; varying vec3 inBlock, n, eye; void main() { inBlock = at + position * size; vec4 v = modelViewMatrix * vec4(position, 1.); eye = -v.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'uniform vec3 at; uniform float fade; varying vec3 inBlock, n, eye; void main() { if (abs(inBlock.x) > 1. || abs(inBlock.z) > 1.) discard; float rim = pow(1. - abs(dot(normalize(n), normalize(eye))), 2.), foot = 1. - smoothstep(0., .07, abs(inBlock.y - at.y)); gl_FragColor = vec4(.8, .76, 1., min(.95, fade * (.16 + .8 * rim + .8 * foot))); #include <colorspace_fragment>\n }'.replace('#include', '\n#include') }), 10);
+  return { g, shell, core: g.children[0].material, glow: g.children[1].material };
+});
+const ball = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 14), flat('#b9a7ff', { transparent: true })); ball.renderOrder = 13; ball.position.copy(V(0, 0, ground(0, 0) + .34)); block.add(ball);
+function lightning(t) {
+  const newest = Math.floor(t / EVERY); ball.visible = false;
+  strikes.forEach((b, k) => {
+    const n = newest - ((newest - k) % 3 + 3) % 3, age = t - n * EVERY, on = storm && n >= 0 && heavy.length > 0; b.g.visible = on && age < .9; b.shell.visible = on && age * SPEED < REACH; if (!on) return;
+    const [x, y] = heavy[Math.floor(rand(n, 11) * heavy.length)], z = ground(x, y), size = Math.max(.001, age * SPEED), far = Math.hypot(x, y);
+    b.g.position.copy(V(x, y, z)); b.g.scale.set(1, RZ - z, 1); b.g.rotation.y = n * 2; b.core.opacity = Math.min(1, Math.max(0, 1.5 - age / .6)); b.glow.opacity = .45 * Math.max(0, 1 - age / .9);
+    b.shell.position.copy(V(x, y, z)); b.shell.scale.setScalar(size); const u = b.shell.material.uniforms; u.at.value.copy(b.shell.position); u.size.value = size; u.fade.value = Math.sqrt(Math.max(0, 1 - size / REACH));
+    const since = age - far / SPEED; if (far < REACH && since > 0 && since < .8) { ball.visible = true; ball.scale.setScalar(1 + since); ball.material.opacity = .8 * (1 - since / .8); }
+    if (k === ((newest % 3) + 3) % 3 && n !== told) { told = n; const mi = far * BOX; $('thunder').textContent = `Lightning ${mi.toFixed(0)} miles from Charlotte. ${far < REACH ? `The thunder would take ${Math.round(mi * 1609.344 / 343)} seconds to arrive, shown ${QUICK} times faster.` : 'Too far to hear.'}`; }
+  });
+  if (!storm && told !== null) { told = null; $('thunder').textContent = ''; }
+}
+let told = null;
+
 // --- Controls. They stay on this page while the block is on the Portrait. ---
 let leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matches, lean = 0;
 delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; show['Made-up rain'] = made;
 for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Made-up rain' && show[name] && steps[on].frame == null) on = NOW; draw(); }; $('layers').append(b); }
-$('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
+[...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
 const press = (id, v) => $(id).setAttribute('aria-pressed', v); press('still', still); $('lean').onclick = () => { leaning = !leaning; press('lean', leaning); }; $('still').onclick = () => { still = !still; press('still', still); };
 let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass').setPointerCapture(e.pointerId); }; $('glass').onpointermove = (e) => { if (held == null) return; yaw += (e.clientX - held) * .008; held = e.clientX; turn(); }; $('glass').onpointerup = $('glass').onpointercancel = () => { held = null; };
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
 const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
 renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
-$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured.`;
+$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
 function aim(cam, angle) { const x = Math.tan(angle) * FAR, h = Math.tan(FOV / 2 * RAD) * cam.near, w = h * .75, off = -x / FAR * cam.near; cam.position.set(x, MID, FAR); cam.projectionMatrix.makePerspective(off - w, off + w, h, -h, cam.near, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(); }
 function resize() { if (renderer.xr.isPresenting) return; const r = $('glass').getBoundingClientRect(); renderer.setSize(r.width, r.height, false); }
 new ResizeObserver(resize).observe($('glass'));
-const spot = new THREE.Matrix4();
+const spot = new THREE.Matrix4(), whole = new THREE.Vector3(1, 1, 1), none = new THREE.Vector3(0, 0, 0), where = new THREE.Vector3(); let clockNow = .4, last = null;
+const wrap = (x, n) => ((x % n) + n) % n;
 function frame(ms) {
-  const t = still ? 0 : ms / 1000;
-  falling.forEach(([x, y, z, f], i) => { const k = ((f - t * .35) % 1 + 1) % 1, p = V(x, y, z + .05 + (RZ - z - .1) * k); drops.setMatrixAt(i, spot.makeTranslation(p.x, p.y, p.z)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
+  if (last != null && !still) clockNow += Math.min(.1, (ms - last) / 1000); last = ms; const t = clockNow;
+  falling.forEach(([x, y, z, f], i) => { const h = (RZ - z - .1) * wrap(f - t * .35, 1), px = x - wind[0] * drift() * h, py = y - wind[1] * drift() * h; drops.setMatrixAt(i, spot.compose(where.copy(V(px, py, z + .05 + h)), slant, Math.abs(px) < 1 && Math.abs(py) < 1 ? whole : none)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
+  // Arrows ride the wind across the block at a pace set by its speed, and shrink away at the edges.
+  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); a.scale.set(room, room, room * (.3 + .02 * mph)); } });
   heat.forEach((g, i) => { g.rotation.y = t * 1.2 + i; }); // a turning spiral reads as rising heat
+  lightning(t);
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, frame };
+window.wxrTest = { at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, frame };
 turn(); draw(); resize(); renderer.setAnimationLoop(frame);
 </script>
 </body>

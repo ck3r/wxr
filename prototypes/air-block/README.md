@@ -21,3 +21,8 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.
 The sharpest plane runs through Charlotte's post, the temperature and the time. Lower **Depth** if the near and far corners blur.
+The framing numbers near the top of `portrait.template.html` were tuned by eye on a real Portrait.
+
+Arrows drift and rain leans with the surface wind. **Made-up storm** adds lightning, and a shell of sound from each strike that
+spreads 10 times faster than real sound and fades at 10 miles. Charlotte's post pulses when it arrives. Heights are
+stretched and the shell isn't, so only its width along the ground is to scale.
