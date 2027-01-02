@@ -30,6 +30,7 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <div><p>Ground</p><div class="row" id="grounds" role="group" aria-label="Ground"></div></div>
   <div id="key" class="soft"></div>
   <label>Depth <input type="range" id="depth" min="0.3" max="1.6" step="0.01" value="1.06"></label>
+  <label>Text size <input type="range" id="letters" min="0.8" max="1.6" step="0.05" value="1.1"></label>
   <div class="row" id="layers"></div>
   <div class="row"><button id="lean" type="button" aria-pressed="false">Preview leaning</button><button id="still" type="button" aria-pressed="false">Hold still</button></div>
   <p class="soft" id="thunder"></p>
@@ -122,8 +123,16 @@ const GROUNDS = {
   Roads: (g) => { g.fillStyle = '#ebe7dc'; g.fillRect(0, 0, PX, PX); washed(g, '#8fc1de', 3); streets(g, [['p', '#b9b2a2', '#ffffff', 3], ['t', '#b98a2e', '#ffd766', 5], ['m', '#a8481f', '#f08a4b', 8]]); },
   Rock: (g) => { g.fillStyle = '#9a9a92'; g.fillRect(0, 0, PX, PX); for (const s of G.rock) { const [, c] = rockOf(s); g.beginPath(); for (const poly of s.polys) for (const ring of poly) trace(g, ring, true); g.fillStyle = rgb(c); g.fill('evenodd'); g.strokeStyle = '#2b2530'; g.lineWidth = 2.5; g.stroke(); } },
 };
+/** City lights, drawn from the main roads and the size of each town. They aren't measured. */
+const LIGHTS = (g) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, PX, PX); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round'; let n = 0; const bell = (k) => Math.sqrt(-2 * Math.log(1 - rand(n, k) * .9999)), dot = (x, y, size, c, a) => { g.globalAlpha = a; g.fillStyle = c; g.fillRect(x - size / 2, y - size / 2, size, size); }, WARM = ['#ffb25e', '#ffc98a', '#ffe3bd', '#fff4e2'];
+  g.filter = 'blur(16px)'; for (const [k, w, a] of [['p', 16, .16], ['t', 18, .2], ['m', 20, .24]]) { g.globalAlpha = a; g.strokeStyle = '#ff9a45'; g.lineWidth = w; g.beginPath(); for (const l of G.roads) if (l.k === k) trace(g, l.line); g.stroke(); } g.filter = 'none';
+  for (const t of G.towns) { const [x, y] = toPx([t.lat, t.lon]), R = 9 + Math.sqrt(t.people) * .21, glow = g.createRadialGradient(x, y, 0, x, y, R * 1.6); glow.addColorStop(0, '#ffb870'); glow.addColorStop(1, '#ffb87000'); g.globalAlpha = .5; g.fillStyle = glow; g.fillRect(x - R * 2, y - R * 2, R * 4, R * 4); for (let i = 0; i < t.people / 45; i++) { n++; const d = bell(1) * R * .75, a = rand(n, 2) * Math.PI * 2; dot(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6 + rand(n, 3) * 1.4, WARM[Math.floor(rand(n, 4) * 4)], .35 + .5 * rand(n, 5)); } }
+  for (const l of G.roads) { const every = { m: 7, t: 8, p: 9 }[l.k]; let [x1, y1] = toPx(l.line[0]); for (const q of l.line.slice(1)) { const [x2, y2] = toPx(q), long = Math.hypot(x2 - x1, y2 - y1); for (let d = rand(++n, 6) * every; d < long; d += every) { n++; dot(x1 + (x2 - x1) * d / long + (rand(n, 7) - .5) * 4, y1 + (y2 - y1) * d / long + (rand(n, 8) - .5) * 4, l.k === 'm' ? 2.8 : 2.2, WARM[l.k === 'm' ? 1 : 2], .75); } [x1, y1] = [x2, y2]; } }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; washed(g, '#000', 1);
+};
 const maps = {}, painted = (name) => maps[name] ??= (() => { const c = sheet(PX, GROUNDS[name]), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
-let surface = 'Land';
+let surface = 'Land'; show['City lights'] = true;
 
 // --- The ground itself ---
 const N = 101, q = (i) => i / (N - 1) * 2 - 1, land3 = new THREE.PlaneGeometry(2, 2, N - 1, N - 1), hAt = (i, j) => near.ft[clamp(j, 0, N - 1) * 5 * M + clamp(i, 0, N - 1) * 5];
@@ -135,7 +144,7 @@ const lightData = new Uint8Array(M * M * 4), lightPic = new THREE.DataTexture(li
 const perch = (() => { const R = 9, pass = (src, step, line) => { const out = new Float32Array(M * M); for (let k = 0; k < M; k++) { let sum = 0; const at = (i) => src[clamp(i, 0, M - 1) * step + k * line]; for (let i = -R; i <= R; i++) sum += at(i); for (let i = 0; i < M; i++) { out[i * step + k * line] = sum / (2 * R + 1); sum += at(i + R + 1) - at(i - R); } } return out; }; let b = near.ft; for (let t = 0; t < 2; t++) b = pass(pass(b, 1, M), M, 1); return near.ft.map((v, i) => clamp((v - b[i]) / 130, -.3, .22)); })();
 /** Sunlight on the slopes, or the blue of night, bluer still where the ground is colder than the air. */
 function paint(s) {
-  const paper = tip > .5, a = (paper ? 315 : s.sun[0]) * RAD, e = paper ? 42 * RAD : Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), frost = s.night && s.ground < s.f - 2, dark = frost ? [.36, .52, .92] : [.4, .46, .72], t = (s.night ? dark : mix([1.02, .8, .66], [1, 1, 1], .4 + .6 * glow)).map((v) => v * 255 / 1.25), sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), h = near.ft;
+  const paper = tip > .5, a = (paper ? 315 : s.sun[0]) * RAD, e = paper ? 42 * RAD : Math.max(0, s.sun[1]) * RAD, glow = s.night ? 0 : clamp(s.sun[1] / 12 + .25, .2, 1), frost = s.night && s.ground < s.f - 2, pale = surface === 'Roads' || surface === 'Topo' ? .55 : 1, dark = (frost ? [.36, .52, .92] : [.4, .46, .72]).map((v, i) => v * pale * (pale < 1 && i === 2 ? .8 : 1)), t = (s.night ? dark : mix([1.02, .8, .66], [1, 1, 1], .4 + .6 * glow)).map((v) => v * 255 / 1.25), sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), h = near.ft;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const k = j * M + i, w = i ? k - 1 : k, r = i < M - 1 ? k + 1 : k, n = j ? k - M : k, d = j < M - 1 ? k + M : k, lean = ((h[r] - h[w]) * sa + (h[n] - h[d]) * ca) / 62, slope = lean / Math.sqrt(1 + lean * lean * .35);
     let v = (paper ? .95 - .5 * slope : s.night ? 1 - .12 * slope : (.62 + .5 * glow * (se - slope * .8 * ce)) * 1.12) * (1 + perch[k]); v = clamp(v, .3, 1.25); if (surface === 'Roads' || surface === 'Topo') v = .5 + .5 * v;
@@ -143,6 +152,7 @@ function paint(s) {
   }
   lightPic.needsUpdate = true;
 }
+let lightsPic = null; const cityLights = add(land3, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), .8); cityLights.position.y = .004;
 // Particles: one small bead for each spot on the land, colored by height.
 const BEADS = 110, beads = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.01), flat('#fff'), BEADS * BEADS), RAMP = [[450, [64, 120, 255]], [600, [54, 214, 226]], [720, [140, 240, 130]], [840, [255, 222, 90]], [1000, [255, 140, 80]], [1250, [255, 250, 245]]];
 { const m4 = new THREE.Matrix4(), c = new THREE.Color(); for (let k = 0; k < BEADS * BEADS; k++) { const x = ((k % BEADS) + .5 + (rand(k, 1) - .5) * .8) / BEADS * 2 - 1, y = (Math.floor(k / BEADS) + .5 + (rand(k, 2) - .5) * .8) / BEADS * 2 - 1, ft = groundAt(near, x * BOX, y * BOX), i = clamp(RAMP.findIndex(([h]) => ft < h), 1, 5) || 5, [h0, c0] = RAMP[i - 1], [h1, c1] = RAMP[i], p = V(x, y, up(ft) + .02); beads.setMatrixAt(k, m4.makeTranslation(p.x, p.y, p.z)); beads.setColorAt(k, c.setRGB(...mix(c0, c1, clamp((ft - h0) / (h1 - h0), 0, 1)).map((v) => v / 255), THREE.SRGBColorSpace)); } beads.frustumCulled = false; block.add(beads); }
@@ -163,18 +173,25 @@ const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], top = up(TOP);
 const cage = add(mergeGeometries(corners.flatMap((c, i) => [tube([V(...c, 0), V(...c, top)], .005, 1), tube([V(...c, top), V(...corners[(i + 1) % 4], top)], .005, 1)])), flat('#8d96b8'));
 const runs = []; for (const ring of D.county.outline) { let run = []; for (const [la, lo] of ring) { const [x, y] = miles(la, lo).map((v) => v / BOX); if (Math.abs(x) > 1 || Math.abs(y) > 1) { if (run.length > 1) runs.push(run); run = []; } else run.push(V(x, y, ground(x, y) + .012)); } if (run.length > 1) runs.push(run); }
 const county = add(mergeGeometries(runs.map((r) => tube(r, .009))), flat('#ffffff'));
-const words3 = []; // labels turn to face you and ignore the block's tilt
 function sign(text, size, color = '#fff', align = 0) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), font = "600 96px Bahnschrift, 'DIN Alternate', 'Roboto Condensed', system-ui, sans-serif"; const m = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); m.renderOrder = 20; m.center.set(align, .5);
-  m.say = (t) => { if (m.said === t) return; m.said = t; g.font = font; c.width = Math.ceil(g.measureText(t).width) + 32; c.height = 128; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#05070b'; g.strokeText(t, 16, 68); g.fillStyle = color; g.fillText(t, 16, 68); m.material.map?.dispose(); m.material.map = new THREE.CanvasTexture(c); m.material.map.colorSpace = THREE.SRGBColorSpace; m.material.needsUpdate = true; m.scale.set(size * c.width / c.height, size, 1); };
-  m.say(text); return m;
+  m.say = (t) => { if (m.said === t) return; m.said = t; g.font = font; c.width = Math.ceil(g.measureText(t).width) + 32; c.height = 128; g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#05070b'; g.strokeText(t, 16, 68); g.fillStyle = color; g.fillText(t, 16, 68); m.material.map?.dispose(); m.material.map = new THREE.CanvasTexture(c); m.material.map.colorSpace = THREE.SRGBColorSpace; m.material.needsUpdate = true; m.wide = c.width / c.height; m.sized(m.size); };
+  m.size = size; m.sized = (v) => { m.size = v; m.scale.set(v * m.wide, v, 1); }; m.say(text); return m;
 }
-const posts = [], post = (x, y, name, color, tall) => { const z = ground(x, y); add(tube([V(x, y, z), V(x, y, z + tall)], .016, 1), flat(color)); add(new THREE.SphereGeometry(.045, 16, 12), flat(color)).position.copy(V(x, y, z + tall)); const t = sign(name, .17); t.position.copy(V(x, y, z + tall + .11)); t.center.set(.5, .5); t.wide = t.scale.x; block.add(t); posts.push(t); };
-const townSigns = G.towns.filter((t) => t.people >= 20000 && t.name !== 'Charlotte').map((t) => { const [x, y] = miles(t.lat, t.lon).map((v) => v / BOX); if (Math.max(Math.abs(x), Math.abs(y)) > .96) return null; const m = sign(t.name, .11, '#fff', .5); m.position.copy(V(x, y, ground(x, y) + .07)); block.add(m); return m; }).filter(Boolean);
+// --- Labels. Only the plane level with the glass is truly sharp, so every label sits on it, facing you, and a thin
+// line runs back to the real spot. Each has a place on the block and a size, and finds its own room (see arrange).
+const callouts = [], lineGeo = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, .5, 0);
+function callout(kind, text, size, color, spot) {
+  const m = sign(text, size, color, .5); m.visible = false; scene.add(m);
+  const c = { kind, m, color, base: size, spot, from: new THREE.Vector3(), goal: new THREE.Vector3(), now: null, show: false }; callouts.push(c); return c;
+}
+const post = (x, y, name, color, tall) => { const z = ground(x, y); add(tube([V(x, y, z), V(x, y, z + tall)], .016, 1), flat(color)); add(new THREE.SphereGeometry(.045, 16, 12), flat(color)).position.copy(V(x, y, z + tall)); callout('post', name, .2, '#fff', V(x, y, z + tall)); };
+const pins = []; for (const t of G.towns) { const [x, y] = miles(t.lat, t.lon).map((v) => v / BOX); if (t.people < 20000 || t.name === 'Charlotte' || Math.max(Math.abs(x), Math.abs(y)) > .96) continue; const at = V(x, y, ground(x, y) + .03); pins.push(new THREE.SphereGeometry(.026, 12, 8).translate(at.x, at.y, at.z)); callout('town', t.name, .155, '#fff', at); }
+const townPins = add(mergeGeometries(pins), flat('#13233a'));
 post(0, 0, 'Charlotte', '#ffcc00', .34); if (D.radio) { const [x, y] = miles(D.radio.lat, D.radio.lon).map((v) => v / BOX); if (Math.abs(x) < 1 && Math.abs(y) < 1) post(x, y, D.radio.call, '#ffb65c', .3); }
-const compass = [['N', 0, 1.13], ['E', 1.13, 0], ['S', 0, -1.13], ['W', -1.13, 0]].map(([t, x, y]) => { const m = sign(t, .17, '#b3bad8', .5); m.position.copy(V(x, y, 0)); block.add(m); return [m, x, y]; });
-const marks = [1000, 2000, 5000, 10000, 20000, 30000].map((ft) => { const m = sign(ft.toLocaleString('en-US') + (ft === 30000 ? ' ft' : ''), .125, '#fff', 1); block.add(m); return [m, ft]; });
-const deepMarks = [[1, '1 mile down'], [10, '10'], [MOHO, '23, mantle']].map(([mi, t]) => { const m = sign(t, .105, '#ffcf9e', 1); block.add(m); return [m, mi]; });
+const compass = [['N', 0, 1], ['E', 1, 0], ['S', 0, -1], ['W', -1, 0]].map(([t, x, y]) => [callout('compass', t, .19, '#c9d0ea', new THREE.Vector3()), x, y]);
+const marks = [[1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k'], [30000, '30k ft']].map(([ft, t]) => [callout('mark', t, .15, '#fff', new THREE.Vector3()), up(ft)]);
+const deepMarks = [[1, '1 mi'], [10, '10 mi'], [MOHO, '23 mi']].map(([mi, t]) => [callout('mark', t, .15, '#ffcf9e', new THREE.Vector3()), -down(mi)]);
 const big = sign('', .5), clock = sign('', .28, '#fff', 1); big.position.set(-1.66, 3.06, 0); clock.position.set(1.66, 3.06, 0); scene.add(big, clock);
 
 // --- Air ---
@@ -188,7 +205,7 @@ const feather = new THREE.CanvasTexture(sheet(128, (g) => { g.fillStyle = '#000'
 const shadePics = {};
 { const k = D.radar.miles, [ox, oy] = miles(D.radar.lat, D.radar.lon), uv = rainSheet.geometry.attributes.uv, p = rainSheet.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, ((p.getX(i) * BOX - ox) / k + 1) / 2, ((-p.getZ(i) * BOX - oy) / k + 1) / 2); }
 const arrows = new THREE.Group(); block.add(arrows); const arrowGeo = mergeGeometries([new THREE.CylinderGeometry(.016, .016, .7, 8).translate(0, -.15, 0), new THREE.ConeGeometry(.05, .3, 12).translate(0, .35, 0)]).rotateX(-Math.PI / 2);
-for (let i = 0; i < 12; i++) add(arrowGeo, flat('#fff'), 0, arrows);
+for (let i = 0; i < 12; i++) arrows.add(new THREE.Object3D()); const arrowMesh = new THREE.InstancedMesh(arrowGeo, flat('#fff'), 12); arrowMesh.frustumCulled = false; block.add(arrowMesh);
 const heat = [[-.2, -.72], [.28, -.2], [-.72, .1], [.74, .1], [.1, .5]].map(([x, y]) => { const g = new THREE.Group(); g.position.copy(V(x, y, ground(x, y) + .06)); add(mergeGeometries([tube(Array.from({ length: 33 }, (_, i) => new THREE.Vector3(.03 * Math.sin(i * .9), i / 32, 0)), .011, 64), new THREE.ConeGeometry(.035, .1, 10).translate(0, 1.03, 0)]), flat('#ff8a5c'), 0, g); block.add(g); return g; });
 const DROPS = 220, drops = new THREE.InstancedMesh(new THREE.BoxGeometry(.008, .09, .008), flat('#9fd0ff'), DROPS); drops.frustumCulled = false; block.add(drops);
 const sunBall = add(new THREE.SphereGeometry(.11, 24, 16), flat('#ffcc00')), halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(sheet(128, (c) => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, '#ffcc00aa'); g.addColorStop(1, '#ffcc0000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); })), transparent: true, depthWrite: false })); halo.scale.setScalar(.6); sunBall.add(halo);
@@ -203,7 +220,9 @@ const body = (m, [az, alt]) => { const up_ = Math.sin(alt * RAD), east = Math.co
 let falling = [], wind = [0, 0], mph = 0, storm = false; const slant = new THREE.Quaternion(), drift = () => Math.min(.5, .1 + .015 * mph); // how far rain moves sideways for each unit it falls
 function draw() {
   const s = steps[on], frame = show.Radar ? s.frame : null, made = show['Made-up rain'], pic = frame == null ? null : made ? madeUp : radar[frame].complete && radar[frame].naturalWidth ? radar[frame] : null;
-  paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; for (const m of townSigns) m.visible = surface === 'Roads'; scene.background = new THREE.Color(s.night ? '#05070f' : '#1c3a55');
+  paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; townPins.visible = surface === 'Roads'; arrange();
+  const dusk = clamp((1 - s.sun[1]) / 6, 0, 1); cityLights.visible = show['City lights'] && dusk > 0; if (cityLights.visible) { lightsPic ??= (() => { const t = texture(sheet(PX, LIGHTS)); t.anisotropy = 4; return t; })(); if (cityLights.material.map !== lightsPic) { cityLights.material.map = lightsPic; cityLights.material.needsUpdate = true; } cityLights.material.opacity = dusk; } paper.material.color.set(s.night ? '#59617c' : '#ffffff');
+  scene.background = new THREE.Color(s.night ? '#05070f' : '#1c3a55');
   const layers = D.clouds?.layers ?? [], cover = Math.round(s.cloud * 20) / 20, c = layers.at(-1);
   clouds.forEach((m, k) => { m.visible = show.Clouds && !!c && cover > 0; if (m.visible) { m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = (s.night ? .2 : .32) * (tip > .5 ? .34 : 1); m.material.needsUpdate = true; } });
   shade.visible = tip > .5 && clouds[0].visible; if (shade.visible) { shade.material.map = shadePics[cover] ??= (() => { const t = clouds[0].material.map.clone(); t.offset.set(-.035, .035); return t; })(); shade.material.needsUpdate = true; }
@@ -223,7 +242,7 @@ const board = document.createElement('canvas'); board.width = 900; board.height 
 const paper = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 6), new THREE.MeshBasicMaterial({ map: texture(board) })); paper.position.set(0, MID, -.62); scene.add(paper);
 const drop = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: texture(sheet(256, (g) => { g.filter = 'blur(14px)'; g.fillStyle = '#000000a0'; g.fillRect(42, 42, 172, 172); })) })); drop.renderOrder = .2; scene.add(drop);
 const title = sign(`${D.place}, from above`, .17, '#fff', .5), ruler = new THREE.Group(); title.position.set(0, -.72, 0); scene.add(title);
-add(new THREE.BoxGeometry(.5, .012, .022), flat('#fff'), 20, ruler).position.copy(V(-.75, -1.09, .1)); { const t = sign('10 miles', .1, '#fff', 0); t.position.copy(V(-.47, -1.09, .1)); ruler.add(t); } block.add(ruler);
+const bar = add(new THREE.BoxGeometry(.5, .022, .012), flat('#fff'), 20, ruler), tenMiles = sign('10 miles', .15, '#fff', 0); ruler.add(tenMiles); ruler.position.set(0, -.98, 0); scene.add(ruler); // level with the glass, so it's sharp and never turns
 const air = (z) => mix([z], [.34 + Math.max(0, z - .3) * .16], tip)[0];
 function place() { // heights in the air, which depend on the view
   RZ = air(up(10000)); rainSheet.position.y = RZ; edge.position.y = RZ; const c = D.clouds?.layers.at(-1); clouds.forEach((m, k) => { m.position.y = air(up(c?.ft ?? 20000)) + k * .025 * (1 - .4 * tip); });
@@ -232,11 +251,42 @@ function place() { // heights in the air, which depend on the view
 const yaws = [yaw, 0];
 function turn() { // the height marks go on whichever edge is at the left
   const flatView = tip > .5; yaws[+flatView] = yaw; block.rotation.y = yaw; const depth = (x, y) => x * Math.sin(yaw) + y * Math.cos(yaw), side = (x, y) => x * Math.cos(yaw) - y * Math.sin(yaw);
-  const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a)); for (const [m, ft] of marks) { m.position.copy(V(...left, up(ft))); m.visible = !flatView; } for (const [m, mi] of deepMarks) { m.position.copy(V(...left, -down(mi))); m.visible = !flatView && under; }
-  for (const [m, x, y] of compass) { const out = flatView ? 1.07 : 1; m.position.copy(V(x * out, y * out, flatView || !under ? 0 : -.3)); m.visible = flatView || (depth(x, y) < .5 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
+  const left = corners.reduce((a, b) => (side(...b) < side(...a) ? b : a));
+  for (const [c, z] of marks) { c.spot.copy(V(...left, z)); c.show = !flatView; } for (const [c, z] of deepMarks) { c.spot.copy(V(...left, z)); c.show = !flatView && under; }
+  for (const [c, x, y] of compass) { c.spot.copy(V(x, y, flatView ? 0 : under ? -DEEP : -.06)); c.show = flatView || (depth(x, y) < -.3 && side(x, y) > side(...left) + .25); } $('turn').value = Math.round(((yaw / RAD + 180) % 360 + 360) % 360 - 180);
   const fit = 1.4 / (Math.abs(Math.cos(yaw)) + Math.abs(Math.sin(yaw))), k = tip * tip * (3 - 2 * tip), size = mix([.88], [fit], k)[0]; tilted.scale.setScalar(size); tilted.rotation.x = mix([TILT], [Math.PI / 2], k)[0]; tilted.position.set(.13 * (1 - k), mix([.08], [MID + .08], k)[0], -.3 * k);
-  cage.visible = arch.visible = !flatView; paper.visible = drop.visible = title.visible = ruler.visible = flatView; drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); for (const t of posts) { t.center.y = flatView ? -.45 : .5; t.scale.set(t.wide * (flatView ? .7 : 1), .17 * (flatView ? .7 : 1), 1); } for (const t of townSigns) t.center.y = flatView ? -.1 : .5; place();
+  cage.visible = arch.visible = !flatView; paper.visible = drop.visible = title.visible = ruler.visible = flatView; drop.scale.setScalar(size); drop.rotation.z = yaw; drop.position.set(.13, MID - .06, -.6); place(); arrange();
+  const mapZ = block.localToWorld(V(0, 0, ground(0, 0))).z, long = .5 * size * FAR / (FAR - mapZ), all = long + .03 + tenMiles.scale.x; bar.scale.x = long / .5; bar.position.x = (long - all) / 2; tenMiles.position.x = long + .03 - all / 2; // as long as 10 miles looks on the map behind it
 }
+/** Finds each label a spot on the sharp plane near where its place appears from straight ahead, then pushes apart any that touch. */
+let textSize = 1.1;
+function arrange() {
+  const flatView = tip > .5, center = new THREE.Vector3(0, 0, 0), look = (v) => { const k = FAR / (FAR - v.z); return [v.x * k, MID + (v.y - MID) * k]; }; block.updateWorldMatrix(true, false); const [mx, my] = look(center.applyMatrix4(block.matrixWorld)), on = [];
+  for (const c of callouts) {
+    if (c.kind === 'post') c.show = true; if (c.kind === 'town') c.show = surface === 'Roads'; c.m.visible = c.show; if (!c.show) { c.now = null; continue; }
+    c.m.sized(c.base * textSize); c.from.copy(c.spot).applyMatrix4(block.matrixWorld); const [x, y] = look(c.from), w = c.m.scale.x - .25 * c.m.size, h = c.m.size * .8; let gx = x, gy = y;
+    if (c.kind === 'mark') gx = x - .1 - w / 2; else if (c.kind === 'compass') { if (flatView) { const d = Math.hypot(x - mx, y - my) || 1; gx += (x - mx) / d * .2; gy += (y - my) / d * .2; } else gy -= .1 + h / 2; } else gy = flatView ? y + .08 + h / 2 : Math.max(y + .2 + h / 2, .95);
+    on.push(Object.assign(c, { gx, gy, w, h, px: x, py: y, fixed: c.kind === 'compass' }));
+  }
+  if (!flatView) { // names float in the open air: each tries many places and takes the one that touches the fewest names, lines and posts
+    const names = on.filter((c) => c.kind === 'post' || c.kind === 'town').sort((a, b) => (a.kind === b.kind ? b.py - a.py : a.kind === 'post' ? -1 : 1)), placed = on.filter((c) => c.kind === 'mark').map((c) => ({ gx: c.gx, gy: c.gy, w: c.w, h: c.h, px: c.px, py: c.py, mark: true })), dots = names.map((c) => [c, c.px, c.py]);
+    const crosses = (x1, y1, x2, y2, b) => { let n = 0; for (let t = .08; t <= .94; t += .06) { const x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t; if (Math.abs(x - b.gx) < b.w / 2 + .03 && Math.abs(y - b.gy) < b.h / 2 + .03) n++; } return n ? 1 : 0; };
+    for (const c of names) { let best = null; for (let row = 0; row < 15; row++) for (let step = -12; step <= 12; step++) {
+      const t = { gx: c.px + step * .1, gy: Math.max(1.02, c.py + .16) + c.h / 2 + row * .11, w: c.w, h: c.h }; if (Math.abs(t.gx) > 1.66 - c.w / 2 ||  t.gy > 2.5) continue;
+      let cost = Math.abs(step) * .12 + row * .1 + (c.now ? Math.hypot(t.gx - c.goal.x, t.gy - c.goal.y) * .25 : 0); for (const [o, x, y] of dots) if (o !== c && Math.abs(x - t.gx) < t.w / 2 + .05 && Math.abs(y - t.gy) < t.h / 2 + .05) cost += 6;
+      for (const o of placed) { if (Math.abs(o.gx - t.gx) < (o.w + t.w) / 2 + .05 && Math.abs(o.gy - t.gy) < (o.h + t.h) / 2 + .03) cost += 20; cost += 5 * crosses(c.px, c.py, t.gx, t.gy - t.h / 2, o) + (o.mark ? 0 : 5 * crosses(o.px, o.py, o.gx, o.gy - o.h / 2, t)); }
+      if (!best || cost < best.cost) best = { ...t, cost }; } if (best) { c.gx = best.gx; c.gy = best.gy; c.fixed = true; } placed.push(c); }
+  }
+  for (let pass = 0; pass < 80; pass++) { let moved = false; for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
+    const a = on[i], b = on[j], ox = (a.w + b.w) / 2 + .05 - Math.abs(a.gx - b.gx), oy = (a.h + b.h) / 2 + .02 - Math.abs(a.gy - b.gy); if (ox <= 0 || oy <= 0) continue; moved = true;
+    const still_ = (c, o) => c.fixed || (c.kind === 'mark' && o.kind !== 'mark'), fa = still_(a, b) ? 0 : 1, fb = still_(b, a) ? 0 : 1, sum = fa + fb || 1, tall = oy < ox || (a.kind === 'mark' && b.kind === 'mark'), axis = tall ? 'gy' : 'gx', by = (tall ? oy : ox) + .002, sign_ = (a[axis] - b[axis] || i - j) > 0 ? 1 : -1; a[axis] += sign_ * by * fa / sum; b[axis] -= sign_ * by * fb / sum;
+  } for (const c of on) { const room = 1.7 - c.w / 2; c.gx = clamp(c.gx, -room, room); c.gy = clamp(c.gy, -1.2, 2.72); } if (!moved) break; }
+  for (const c of on) { c.goal.set(c.gx, c.gy, 0); if (!c.now) c.now = c.goal.clone(); }
+}
+const UP = new THREE.Vector3(0, 1, 0), reach3 = new THREE.Vector3(), turned = new THREE.Quaternion(), thick = new THREE.Vector3(), lineAt = new THREE.Matrix4(), lines = new THREE.InstancedMesh(lineGeo, flat('#fff', { transparent: true, opacity: .75, depthTest: false }), callouts.length); lines.renderOrder = 18; lines.frustumCulled = false; scene.add(lines); callouts.forEach((c, i) => lines.setColorAt(i, new THREE.Color(c.color)));
+/** Eases the labels to their places and draws each line from the real spot to its label. */
+function settle(f) { callouts.forEach((c, i) => { if (!c.show || !c.now) { lines.setMatrixAt(i, lineAt.makeScale(0, 0, 0)); return; } c.now.lerp(c.goal, f); c.m.position.copy(c.now); const end = reach3.copy(c.now); if (c.kind === 'mark') end.x += c.w / 2 + .02; else end.y += (c.now.y > look2(c.from) ? -1 : 1) * c.h * .5; end.sub(c.from); const long = end.length(); turned.setFromUnitVectors(UP, long > 1e-4 ? end.divideScalar(long) : UP); lines.setMatrixAt(i, lineAt.compose(c.from, turned, thick.set(.0055, long, .0055))); }); lines.instanceMatrix.needsUpdate = true; }
+const look2 = (v) => MID + (v.y - MID) * FAR / (FAR - v.z);
 
 // --- Made-up lightning and its thunder. Each strike is worked out from the clock alone. ---
 // Sound covers a mile in about 5 seconds. Here it runs 10 times faster, and fades out at 10 miles, about as far as thunder carries.
@@ -268,9 +318,9 @@ let told = null;
 
 // --- Controls. They stay on this page while the block is on the Portrait. ---
 let leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matches, lean = 0;
-delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; show['Made-up rain'] = made;
+delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; delete show['City lights']; show['City lights'] = true; show['Made-up rain'] = made;
 for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Made-up rain' && show[name] && steps[on].frame == null) on = NOW; draw(); }; $('layers').append(b); }
-[...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
+[...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('letters').oninput = (e) => { textSize = +e.target.value; arrange(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
 const names = { Land: 'Land', Topo: 'Topo lines', Particles: 'Particles', Roads: 'Roads and towns', Rock: 'Rock' };
 function explain() {
   const key = $('key'); key.replaceChildren(); const row = (c, t) => { const p = el('p'), i = el('i'); i.style.background = c; p.append(i, t); key.append(p); }, here = G.rock.find((s) => s.polys.some((poly) => { let hit = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [y1, x1] = ring[i], [y2, x2] = ring[j]; if ((y1 > D.lat) !== (y2 > D.lat) && D.lon < (x2 - x1) * (D.lat - y1) / (y2 - y1) + x1) hit = !hit; } return hit; }));
@@ -285,7 +335,7 @@ let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass'
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
 const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
 renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
-$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
+$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. City lights are drawn from main roads and town sizes, not measured. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
 function aim(cam, angle) { const x = Math.tan(angle) * FAR, h = Math.tan(FOV / 2 * RAD) * cam.near, w = h * .75, off = -x / FAR * cam.near; cam.position.set(x, MID, FAR); cam.projectionMatrix.makePerspective(off - w, off + w, h, -h, cam.near, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(); }
@@ -297,14 +347,15 @@ function frame(ms) {
   if (last != null && !still) clockNow += Math.min(.1, (ms - last) / 1000); last = ms; const t = clockNow;
   falling.forEach(([x, y, z, f], i) => { const h = (RZ - z - .1) * wrap(f - t * .35, 1), px = x - wind[0] * drift() * h, py = y - wind[1] * drift() * h; drops.setMatrixAt(i, spot.compose(where.copy(V(px, py, z + .05 + h)), slant, Math.abs(px) < 1 && Math.abs(py) < 1 ? whole : none)); }); if (falling.length) drops.instanceMatrix.needsUpdate = true;
   // Arrows ride the wind across the block at a pace set by its speed, and shrink away at the edges.
-  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); const w = room * (1 - .5 * tip); a.scale.set(w, w, w * (.3 + .02 * mph)); } });
+  arrows.children.forEach((a, i) => { const along = wrap(i * .618 * 2.6 + t * (.04 + .018 * mph), 2.6) - 1.3, across = -.825 + .15 * ((i * 5) % 12), x = wind[0] * along + wind[1] * across, y = wind[1] * along - wind[0] * across, room = clamp((.95 - Math.max(Math.abs(x), Math.abs(y))) / .25, 0, 1); a.visible = room > .02; if (a.visible) { a.position.copy(V(x, y, ground(x, y) + .16)); const w = room * (1 - .5 * tip); a.scale.set(w, w, w * (.3 + .02 * mph)); }  if (!a.visible) a.scale.setScalar(0); a.updateMatrix(); arrowMesh.setMatrixAt(i, a.matrix); }); arrowMesh.visible = arrows.visible; arrowMesh.instanceMatrix.needsUpdate = true;
   heat.forEach((g, i) => { g.rotation.y = t * 1.2 + i; }); // a turning spiral reads as rising heat
   lightning(t);
   if (tip !== tipTo) { const was = tip > .5; tip = still ? tipTo : clamp(tip + Math.sign(tipTo - tip) * .035, 0, 1); if (was !== tip > .5) { yaw = yaws[+(tip > .5)]; turn(); draw(); } else turn(); }
+  settle(still ? 1 : .22);
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, tip: (v) => { tipTo = tip = v; press('tipped', !!v); yaw = yaws[v]; turn(); draw(); }, frame };
+window.wxrTest = { callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, tip: (v) => { tipTo = tip = v; press('tipped', !!v); yaw = yaws[v]; turn(); draw(); }, frame };
 explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame);
 </script>
 </body>

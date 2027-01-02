@@ -22,6 +22,8 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   terrane (36 to 37 km; one study found 28 to 33). Weathered soil is drawn 100 ft thick; USGS reports 0 to 150 ft or more.
 - **Roads, water, towns:** OpenStreetMap contributors (ODbL).
 - **Sun and moon** ride an arch a third of the way in from the south edge. Their place along it is real; its height isn't.
+- **City lights** come on as the sun sets. They're drawn from main roads and town sizes, not measured. NASA's Black Marble
+  has real night lights, but its squares are about 1,600 ft wide, so it would look softer.
 - **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
 - **Heights:** `node relief.mjs` fetches 25 public Terrain Tiles from AWS (3 MB, kept in the temp folder) and writes
   `relief.json`, with a height every 425 feet. They agree with the older coarse heights to about 17 ft, and run about
@@ -34,7 +36,8 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 3. Click **Open on the Looking Glass**. If the window opens on the main screen, drag it to the Portrait and double-click it.
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.
-The sharpest plane runs through Charlotte's post, the temperature and the time. Lower **Depth** if the near and far corners blur.
+Only the plane level with the glass is truly sharp, so all text sits on it, facing you, with a thin line back to the real
+spot. Labels move to keep clear of each other as the block turns, and **Text size** changes them all. Lower **Depth** if the near and far corners blur.
 The framing numbers near the top of `portrait.template.html` were tuned by eye on a real Portrait.
 
 Arrows drift and rain leans with the surface wind. **Made-up storm** adds lightning, and a shell of sound from each strike that
