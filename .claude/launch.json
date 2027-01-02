@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "api", "run", "dev"],
       "port": 8787
+    },
+    {
+      "name": "prototypes",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["prototypes/serve.py"],
+      "port": 8790
     }
   ]
 }

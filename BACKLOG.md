@@ -67,6 +67,11 @@ right for the forecast. See `docs/concept-analog-scene.md` and `docs/sketches/`.
 | L-5 | **Flat-screen version on wxr.fm.** Same scene, time on a scrubber; phone tilt as the "lean" | M | |
 | L-6 | **More instruments:** rain gauge, barometer with pressure trend, star/event layer (ISS, meteor showers, aurora), Stonehenge-style calendar, time-zone globe | L | one at a time |
 | L-7 | **"Size of" zoom-out.** Sky → atmosphere layers → planets, and down through the ground layers | L | icebox-ish |
+| L-8 | **Planes on the live site.** They already fly in the Portrait prototype through `prototypes/serve.py`. For the site they need a fetch and cache in the Worker, and a feed allowance above 500 requests a day | M | adsb.lol, ODbL, needs attribution; a free request-form key gives 1,000 a day, feeding the network 7,200 |
+| L-9 | **Real lightning in the block.** GOES-19's lightning mapper, public on AWS, a new file every 20 seconds. It sees flashes from above to within about 5 miles, not exact landing points | M | source checked 2027-01-01; files are NetCDF |
+| L-10 | **Space view: an inverted pyramid.** Above the block the view widens as it climbs, like the sky seen from one spot: aurora and magnetic storms (60 miles and up), then satellites (ISS near 260 miles, GPS 12,550, weather satellites 22,236). The pyramid's width at each height is the patch of sky overhead, so satellites stay in view for minutes, not seconds | L | the owner's idea; Kp is already fetched; orbits from CelesTrak; do after L-8 |
+| L-11 | **Quakes at their real depth** under the block (USGS) | S | the rock and depth scale are already there |
+| L-12 | **Before the block goes on the live site:** add screens to `/privacy`. It asks Chrome to manage windows on all displays, sees each screen's name (which includes the Looking Glass's serial number), size and position, and gets calibration from Looking Glass Bridge on the visitor's computer. None of it is saved or sent to us. Also allow `ws://localhost:11222` in the CSP, and host three.js and the Looking Glass library ourselves | S | the prototype page already says this itself |
 
 ## B: Brand and home page
 
