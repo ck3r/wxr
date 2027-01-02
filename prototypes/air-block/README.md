@@ -28,6 +28,9 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   that are bright but have few residents, like the airport, offices and malls, look too dark. NASA's Black Marble has
   measured night lights, in squares about 1,600 ft wide.
 - **Top down** tips the block flat, presses the air close to the ground, and shrinks it to fit at any turn.
+- **Combo** stacks the same square three times: a standing street map, the land with its weather, and the rock. West is at the
+  left on all three, and each line joins one place on every layer. The map shows the land instead if Ground is set to roads.
+  The yellow ring is 10 miles from Charlotte. Underground turns the rock sheet on and off.
 - **Heights:** `node relief.mjs` fetches 25 public Terrain Tiles from AWS (3 MB, kept in the temp folder) and writes
   `relief.json`, with a height every 425 feet. They agree with the older coarse heights to about 17 ft, and run about
   19 ft lower, most likely because those were measured over treetops.
