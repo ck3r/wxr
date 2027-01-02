@@ -64,7 +64,8 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 Chrome allows one window action for each click, which is why it takes two. **Open it when this page loads** saves the first one,
 once you allow pop-ups for the page. Without the permission, or if no screen is named "LKG", a window opens on the main screen to
 drag over and click. The page sees each screen's name, size and position, and Bridge gives it the display's calibration and
-serial number. None of that is saved or sent anywhere.
+serial number. Bridge's answer is saved in the browser, so Bridge only has to run once; until then the picture is flat. Nothing is sent anywhere.
+Chrome keeps a separate copy for `localhost` and for the double-clicked file.
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.
 Only the plane level with the glass is truly sharp, so all text sits on it, facing you, with a thin line back to the real
