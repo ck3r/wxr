@@ -30,6 +30,7 @@ button[aria-pressed="true"] { background: #f1f3fb; color: #2b3157; }
   <div class="row"><button id="under" type="button" aria-pressed="true">Underground</button></div>
   <div><p>Ground</p><div class="row" id="grounds" role="group" aria-label="Ground"></div></div>
   <div id="key" class="soft"></div>
+  <p class="soft" id="sky"></p>
   <p class="soft" id="flying" hidden></p>
   <label>Depth <input type="range" id="depth" min="0.3" max="1.6" step="0.01" value="1.06"></label>
   <label>Text size <input type="range" id="letters" min="0.8" max="1.6" step="0.05" value="1.1"></label>
@@ -54,7 +55,8 @@ const miles = (lat, lon) => [(lon - D.lon) * MILE_LON, (lat - D.lat) * 69];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), css = (c, a = 1) => `rgba(${c.map(Math.round)},${a})`;
 const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], point = (d) => POINTS[Math.round(d / 45) % 8];
 const show = { Terrain: true, Clouds: true, Radar: true, Wind: true, County: true, Grid: true, Towns: true, 'Made-up rain': false };
-const steps = D.steps, NOW = steps.findIndex((s) => s.kind === 'now'), BOX = D.near.radius, TOP = 30000;
+let NOW = D.steps.findIndex((s) => s.kind === 'now');
+const steps = D.steps, BOX = D.near.radius, TOP = 30000;
 let on = NOW, yaw = -28 * RAD;
 
 // --- Pictures used by both the map and the block ---
@@ -281,8 +283,8 @@ function draw() {
   paint(s); landMat.map = painted(surface); landMat.needsUpdate = true; beads.visible = surface === 'Particles'; townPins.visible = surface === 'Roads' || combo(); spikes.visible = show.People; landMat.color.set(show.People ? '#59626e' : s.night && show['City lights'] ? '#8c93a6' : '#ffffff'); arrange();
   const dusk = clamp((1 - s.sun[1]) / 6, 0, 1); cityLights.visible = show['City lights'] && dusk > 0; if (cityLights.visible) { lightsPic ??= (() => { const t = texture(sheet(PX, LIGHTS)); t.anisotropy = 4; return t; })(); if (cityLights.material.map !== lightsPic) { cityLights.material.map = lightsPic; cityLights.material.needsUpdate = true; } cityLights.material.opacity = dusk; } paper.material.color.set(s.night ? '#59617c' : '#ffffff');
   scene.background = new THREE.Color(s.night || domed() ? '#05070f' : '#1c3a55');
-  const layers = D.clouds?.layers ?? [], cover = Math.round(s.cloud * 20) / 20, c = layers.at(-1);
-  clouds.forEach((m, k) => { m.visible = show.Clouds && !!c && cover > 0; if (m.visible) { m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = (s.night ? .2 : .32) * (low() ? .34 : 1); m.material.needsUpdate = true; } });
+  const cover = Math.round(s.cloud * 20) / 20;
+  clouds.forEach((m, k) => { m.visible = show.Clouds && cover > 0; if (m.visible) { m.material.map = cloudPics[cover] ??= texture(cloudSheet(cover)); m.material.opacity = (s.night ? .2 : .32) * (low() ? .34 : 1); m.material.needsUpdate = true; } });
   shade.visible = above() && clouds[0].visible; if (shade.visible) { shade.material.map = shadePics[cover] ??= (() => { const t = clouds[0].material.map.clone(); t.offset.set(-.035, .035); return t; })(); shade.material.needsUpdate = true; }
   fog.forEach((m) => { m.visible = s.fog && show.Clouds; m.material.opacity = low() ? .08 : .22; });
   rainSheet.visible = !!pic && (made || !!anyRain(frame)); edge.visible = rainSheet.visible && !low(); rainSheet.material.opacity = low() ? .45 : .8; place(); if (pic) { rainSheet.material.map = rainPics[made ? 'made' : frame] ??= texture(pic); rainSheet.material.needsUpdate = true; }
@@ -290,14 +292,15 @@ function draw() {
   slant.setFromUnitVectors(new THREE.Vector3(0, -1, 0), V(wind[0] * drift(), wind[1] * drift(), -1).normalize()); storm = !!pic && made;
   const reach = s.cloud >= .7 ? .3 : .95 - .5 * s.cloud; for (const g of heat) { g.visible = s.night && show.Heat && !above(); g.scale.set(1, reach * (combo() ? .42 : 1), 1); }
   falling = []; const wetDay = frame == null && s.rain >= 50 && s.kind !== 'past' && s.kind !== 'now'; wet ??= madeUp.getContext('2d').getImageData(0, 0, 440, 440).data;
-  if ((pic && made) || wetDay) for (let i = 0; falling.length < DROPS && i < 1600; i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1, [ox, oy] = miles(D.radar.lat, D.radar.lon), px = 220 / D.radar.miles; if (wetDay || wet[(Math.round(220 - (y * BOX - oy) * px) * 440 + Math.round(220 + (x * BOX - ox) * px)) * 4 + 3]) falling.push([x, y, ground(x, y), rand(i, 3)]); }
+  // Where it's raining, from the made-up storm, the real radar or a wet forecast.
+  const made_ = !!pic && made, real = !made_ && pic && anyRain(frame); let see = null;
+  if (made_ || real) { const W = made_ ? 440 : pic.naturalWidth, bits = made_ ? wet : sheet(W, (g) => g.drawImage(pic, 0, 0, W, W)).getContext('2d').getImageData(0, 0, W, W).data, [ox, oy] = miles(D.radar.lat, D.radar.lon), k = W / 2 / D.radar.miles; see = (x, y) => { const i = Math.round(W / 2 + (x * BOX - ox) * k), j = Math.round(W / 2 - (y * BOX - oy) * k); return i >= 0 && j >= 0 && i < W && j < W && bits[(j * W + i) * 4 + 3] > 0; }; } else if (wetDay) see = () => true;
+  if (see) for (let i = 0; falling.length < DROPS && i < (real ? 6000 : 1600); i++) { const x = rand(i, 1) * 2 - 1, y = rand(i, 2) * 2 - 1; if (see(x, y)) falling.push([x, y, ground(x, y), rand(i, 3)]); }
   creeks.visible = show['Rain paths']; if (creeks.visible) {
-    const made_ = !!pic && made, real = !made_ && pic && anyRain(frame); let see = null;
-    if (made_ || real) { const W = made_ ? 440 : pic.naturalWidth, bits = made_ ? wet : sheet(W, (g) => g.drawImage(pic, 0, 0, W, W)).getContext('2d').getImageData(0, 0, W, W).data, [ox, oy] = miles(D.radar.lat, D.radar.lon), k = W / 2 / D.radar.miles; see = (x, y) => { const i = Math.round(W / 2 + (x * BOX - ox) * k), j = Math.round(W / 2 - (y * BOX - oy) * k); return i >= 0 && j >= 0 && i < W && j < W && bits[(j * W + i) * 4 + 3] > 0; }; } else if (wetDay) see = () => true;
-    soak(made_ ? 'made' : real ? 'frame ' + frame : wetDay ? 'all' : 'dry', see); } if (fold > 0) tieUp();
+    soak(made_ ? 'made' : real ? radar[frame].src : wetDay ? 'all' : 'dry', see); } if (fold > 0) tieUp();
   drops.count = falling.length; county.visible = show.County; body(sunBall, s.sun); body(moonBall, s.moon); moonBall.material.map?.dispose(); moonBall.material.map = moonPic(s.moon[2]); moonBall.material.needsUpdate = true;
   if (combo()) { dressWall(s); rainSheet.visible &&= !show['Rain paths']; if (show['Rain paths']) drops.count = 0; } // there, the rain pours down from the standing map instead
-  const when = s.kind === 'now' ? `Now, ${s.clock}` : s.kind === 'day' ? s.day : `${s.day} ${s.clock}`; big.say(`${s.f}°`); clock.say(s.kind === 'day' ? s.day.slice(0, 3) : s.clock); $('clock').textContent = when; $('time').value = on; $('time').setAttribute('aria-valuetext', `${when}, ${s.f}°`); $('moment').textContent = `${D.place}. ${s.f}°, ${s.summary.toLowerCase()}.`;
+  const when = s.kind === 'now' ? `Now, ${s.clock}` : s.kind === 'day' ? s.day : `${s.day} ${s.clock}`; big.say(`${s.f}°`); clock.say(s.kind === 'day' ? s.day.slice(0, 3) : s.clock); $('clock').textContent = when; $('time').value = on; $('time').setAttribute('aria-valuetext', `${when}, ${s.f}°`); $('moment').textContent = `${D.place}. ${s.f}°${s.summary ? ', ' + s.summary.toLowerCase() : ''}.`;
 }
 // --- Top down: the block tips flat, its air is pressed close to the ground, and it shrinks until every corner fits. ---
 const board = document.createElement('canvas'); board.width = 900; board.height = 1200;
@@ -444,7 +447,7 @@ function fly() {
   if (fresh) { // airline flights first, nearest to Charlotte first; a plane keeps its label while it has one
     lastTags = t; const worth = (p) => (p.flight ? 0 : 1) + Math.hypot(p.pos[0], p.pos[1]) - (tags.some((c) => c.live === p.id) ? .15 : 0), best = flying.filter((p) => inBlock(p.pos[0], p.pos[1]) > .6).sort((a, b) => worth(a) - worth(b)).slice(0, TAGS), ids = new Set(best.map((p) => p.id)); for (const c of tags) if (c.live && !ids.has(c.live)) c.live = null;
     for (const p of best) if (!tags.some((c) => c.live === p.id)) { const c = tags.find((c_) => !c_.live); c.live = p.id; c.now = null; c.m.say(nameOf(p)); c.spot.copy(p.spot); } arrange();
-    const note = $('flying'); note.hidden = !on_; const clockIn = asOf && new Date(asOf * 1000).toLocaleTimeString('en-US', { timeZone: D.tz, hour: 'numeric', minute: '2-digit' }), top3 = flying.length && flying.reduce((a, b) => (b.pos[2] > a.pos[2] ? b : a)), text = flying.length ? `${flying.length} aircraft overhead, live at ${clockIn}. Highest: ${nameOf(top3)} at ${(Math.round(top3.pos[2] / 100) * 100).toLocaleString('en-US')} ft. The weather is still from the saved afternoon, and the time slider doesn’t move planes.${feedError ? ' ' + feedError : ''}` : feedError ?? (asOf ? `No planes overhead at ${clockIn}.` : 'Looking for planes…'); if (note.textContent !== text) note.textContent = text;
+    const note = $('flying'); note.hidden = !on_; const clockIn = asOf && new Date(asOf * 1000).toLocaleTimeString('en-US', { timeZone: D.tz, hour: 'numeric', minute: '2-digit' }), top3 = flying.length && flying.reduce((a, b) => (b.pos[2] > a.pos[2] ? b : a)), text = flying.length ? `${flying.length} aircraft overhead, live at ${clockIn}. Highest: ${nameOf(top3)} at ${(Math.round(top3.pos[2] / 100) * 100).toLocaleString('en-US')} ft. The time slider doesn’t move planes.${feedError ? ' ' + feedError : ''}` : feedError ?? (asOf ? `No planes overhead at ${clockIn}.` : 'Looking for planes…'); if (note.textContent !== text) note.textContent = text;
   }
 }
 async function radio() {
@@ -454,11 +457,34 @@ async function radio() {
   } else again = 2; setTimeout(radio, again * 1000);
 }
 
+// --- Live weather, from wxr.fm and the National Weather Service through serve.py. Until it arrives, the saved afternoon shows. ---
+let sky = null, skyError = null, readWeather = null, minute = 0; const FRESH = 30 * 60e3; // without news for this long, the clock stops with the weather
+const skyNote = () => { $('sky').textContent = sky ? `${Date.now() > sky.at + FRESH ? 'No new weather for over 30 minutes, so the clock has stopped.' : 'Live weather.'}${sky.seenAt ? ` Measured at ${sky.seenAt}.` : ' No recent measurement, so this is the forecast.'}${sky.radarAt ? ` Radar at ${sky.radarAt}.` : ' No radar right now.'}${skyError ? ` ${skyError} Trying again.` : ''}` : `This is the saved weather of ${D.takenText}, not live. ${skyError ?? 'Looking for live weather…'}`; };
+/** Works out the time steps again, so the clock, sun and moon keep up. The chosen time stays chosen. */
+function tick(force) {
+  if (!sky) return; const t = Math.min(Date.now(), sky.at + FRESH), m = Math.floor(t / 60000); if (force !== true && m === minute) { skyNote(); return; } minute = m;
+  const was = steps[on], next = readWeather(sky.raw, t); D.clouds = next.clouds; sky.seenAt = next.seenAt; sky.radarAt = next.radarAt; steps.splice(0, steps.length, ...next.steps); NOW = steps.findIndex((s) => s.kind === 'now');
+  on = was.kind === 'now' ? NOW : steps.reduce((best, s, i) => (Math.abs(s.t - was.t) < Math.abs(steps[best].t - was.t) ? i : best), NOW); $('time').max = steps.length - 1; draw(); skyNote();
+}
+async function weather() {
+  let again = 60; if (location.protocol === 'file:') { skyError = 'Live weather needs the helper: run python prototypes/serve.py --open, and use the page it opens.'; skyNote(); return; }
+  if (!document.hidden || renderer.xr.isPresenting) try {
+    const r = await fetch('/weather', { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(r.status); const d = await r.json(); skyError = d.error; again = clamp(d.again + 1, 5, 600);
+    if (d.raw && d.at * 1000 !== sky?.at) {
+      readWeather ??= (await import('./steps.js')).readWeather; const names = d.raw.radar.frames.map((f) => f.time).join();
+      readWeather(d.raw, Date.now()); // if anything is missing, this stops here and what's showing stays
+      if (names !== sky?.names) { const pics = await Promise.all(d.raw.radar.frames.map(async (f) => { const i = new Image(); i.src = 'data:image/png;base64,' + f.png; await i.decode(); return i; })); radar.splice(0, radar.length, ...pics); for (const k in wetFrames) delete wetFrames[k]; for (const k in rainPics) if (k !== 'made') { rainPics[k].dispose(); delete rainPics[k]; } }
+      for (const f of d.raw.radar.frames) delete f.png; sky = { raw: d.raw, at: d.at * 1000, names }; tick(true);
+    }
+  } catch (e) { skyError = e instanceof TypeError || e.name === 'TimeoutError' || /^\d+$/.test(e.message) ? 'Live weather can’t be reached. Is prototypes/serve.py still running?' : 'The live weather couldn’t be read.'; console.warn('weather:', e); }
+  else again = 5; skyNote(); setTimeout(weather, again * 1000);
+}
+
 // --- Controls. They stay on this page while the block is on the Portrait. ---
 let tipTo = 0, foldTo = 0, bulgeTo = 0, leaning = false, still = matchMedia('(prefers-reduced-motion: reduce)').matches, lean = 0;
 delete show.Terrain; delete show.Grid; delete show.Towns; const made = show['Made-up rain']; delete show['Made-up rain']; show.Heat = true; delete show['City lights']; show['City lights'] = true; delete show.People; show.People = false; delete show['Rain paths']; show['Rain paths'] = true; delete show.Planes; show.Planes = true; show['Made-up rain'] = made;
 for (const name in show) { const b = el('button', name); b.type = 'button'; b.setAttribute('aria-pressed', show[name]); b.onclick = () => { show[name] = !show[name]; b.setAttribute('aria-pressed', show[name]); if (name === 'Made-up rain' && show[name] && steps[on].frame == null) on = NOW; explain(); draw(); }; $('layers').append(b); }
-[...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('letters').oninput = (e) => { textSize = +e.target.value; arrange(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
+[...$('layers').children].at(-1).textContent = 'Made-up storm'; $('time').max = steps.length - 1; skyNote(); $('time').oninput = (e) => { on = +e.target.value; draw(); }; $('turn').oninput = (e) => { yaw = e.target.value * RAD; turn(); }; $('letters').oninput = (e) => { textSize = +e.target.value; arrange(); }; $('depth').oninput = (e) => { LKG.depthiness = +e.target.value; };
 const names = { Land: 'Land', Topo: 'Topo lines', Particles: 'Particles', Roads: 'Roads and towns', Rock: 'Rock' };
 function explain() {
   const key = $('key'); key.replaceChildren(); const row = (c, t) => { const p = el('p'), i = el('i'); i.style.background = c; p.append(i, t); key.append(p); }, here = G.rock.find((s) => s.polys.some((poly) => { let hit = false; for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [y1, x1] = ring[i], [y2, x2] = ring[j]; if ((y1 > D.lat) !== (y2 > D.lat) && D.lon < (x2 - x1) * (D.lat - y1) / (y2 - y1) + x1) hit = !hit; } return hit; }));
@@ -477,7 +503,7 @@ let held = null; $('glass').onpointerdown = (e) => { held = e.clientX; $('glass'
 const button = VRButton.createButton(renderer), rename = () => { const t = button.textContent.replace('ENTER VR', 'Open on the Looking Glass').replace('EXIT VR', 'Close on the Looking Glass'); if (t !== button.textContent) button.textContent = t; }; new MutationObserver(rename).observe(button, { childList: true, characterData: true, subtree: true }); rename(); $('slot').append(button);
 const idle = 'Needs Chrome, with Looking Glass Bridge running. A window opens on the Portrait. If it opens on your main screen, drag it over and double-click it.'; $('status').textContent = idle;
 renderer.xr.addEventListener('sessionstart', () => { $('status').textContent = 'On the Looking Glass. Move your head to look around the block. These controls still work.'; }); renderer.xr.addEventListener('sessionend', () => { $('status').textContent = idle; resize(); });
-$('foot').textContent = `Saved ${D.takenText}. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured. The storm’s rain and lightning are made up. City lights are drawn from where people live (2020 Census) and the main roads, not measured. Planes are live from adsb.lol (ODbL). Rain paths follow the ground heights alone, and the divide is from USGS. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
+$('foot').textContent = `Weather is from the National Weather Service, and radar from NOAA. Heights are stretched, most near the ground. Radar is laid flat at 10,000 ft because it doesn’t come with a height, and future clouds are drawn at the height last measured at the airport, or 20,000 ft if it saw none. The storm’s rain and lightning are made up. City lights are drawn from where people live (2020 Census) and the main roads, not measured. Planes are live from adsb.lol (ODbL). Rain paths follow the ground heights alone, and the divide is from USGS. The rock map is the states’ own, through Macrostrat (CC BY 4.0). It’s only mapped at the surface, so the walls draw it straight down and fade it out. Ground heights are from Terrain Tiles on AWS, mostly USGS surveys. The bottom of the crust is about 23 miles down in studies of this region. Roads, water and towns © OpenStreetMap contributors. From above, hills are lit from the northwest, as on paper maps.`;
 
 /** Aims a flat preview the way one of the Portrait's views is aimed: the eye slides sideways and the middle plane stays put. */
 function aim(cam, angle) { const x = Math.tan(angle) * FAR, h = Math.tan(FOV / 2 * RAD) * cam.near, w = h * .75, off = -x / FAR * cam.near; cam.position.set(x, MID, FAR); cam.projectionMatrix.makePerspective(off - w, off + w, h, -h, cam.near, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld(); }
@@ -497,8 +523,8 @@ function frame(ms) {
   if (!renderer.xr.isPresenting) { lean = leaning && !still ? Math.sin(ms / 2200) * CONE * .95 : 0; aim(camera, lean); }
   renderer.render(scene, camera);
 }
-window.wxrTest = { fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
-explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame); radio();
+window.wxrTest = { tick, weather, get sky() { return sky; }, get on() { return on; }, radar, fleet, landed, callouts, at: (t) => { clockNow = t; last = null; }, heavy, aim, camera, renderer, scene, steps, CONE, go: (i) => { on = i; draw(); }, turn: (d) => { yaw = d * RAD; turn(); }, view: (v) => { look3(v); tip = tipTo; fold = foldTo; bulge = bulgeTo; yaw = yaws[viewNow()]; turn(); draw(); }, tip: (v) => wxrTest.view(v ? 'top' : 'side'), frame };
+explain(); turn(); draw(); resize(); renderer.setAnimationLoop(frame); radio(); setInterval(tick, 20000); weather();
 </script>
 </body>
 </html>

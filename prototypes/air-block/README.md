@@ -32,6 +32,10 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
   Checked against USGS: 99.9% of spots leave by the right basin, and 91% of mapped river spots have a worked-out creek within
   850 ft. Blue creeks belong to the Catawba, violet to the Rocky River, and the dashed line is the USGS divide. Beads show the
   way, not the speed. Storm drains and pipes in the city aren't included.
+- **Live weather:** opened through `prototypes/serve.py`, the page swaps the saved afternoon for live weather: forecast, airport
+  measurements and radar from wxr.fm, and cloud heights from the National Weather Service. It asks every 5 minutes, and the
+  clock, sun and moon move every minute. `steps.js` works out the time steps for both the live and the saved weather. If a
+  source fails, the last good weather stays; after 30 minutes the clock stops and the page says so.
 - **Planes** are live from adsb.lol (ODbL), updated every 30 seconds and glided along in between. Airline flights show their
   number; private aircraft don't show a tail number. Planes on the ground are left out. The feed can't be called from a web
   page, so `prototypes/serve.py` fetches it. Without a key it allows 500 requests a day, about 4 hours of planes.
@@ -49,7 +53,7 @@ Not solved: cloud heights in the future, wind above the ground, and rain in thre
 
 1. Start Looking Glass Bridge.
 2. From the repo, run `python prototypes/serve.py --open` and use the page it opens, in Chrome. Double-clicking `portrait.html`
-   also works, without planes. Both need the internet for three.js and Looking Glass's library.
+   also works, with the saved afternoon and no planes. Both need the internet for three.js and Looking Glass's library.
 3. Click **Open on the Looking Glass**. If the window opens on the main screen, drag it to the Portrait and double-click it.
 
 The controls stay on the main screen. Moving your head looks around the block; the sliders move time and turn it.

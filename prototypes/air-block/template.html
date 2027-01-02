@@ -72,7 +72,8 @@ const miles = (lat, lon) => [(lon - D.lon) * MILE_LON, (lat - D.lat) * 69];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), css = (c, a = 1) => `rgba(${c.map(Math.round)},${a})`;
 const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'], point = (d) => POINTS[Math.round(d / 45) % 8];
 const show = { Terrain: true, Clouds: true, Radar: true, Wind: true, County: true, Grid: true, Towns: true, 'Made-up rain': false };
-const steps = D.steps, NOW = steps.findIndex((s) => s.kind === 'now'), BOX = D.near.radius, TOP = 30000;
+let NOW = D.steps.findIndex((s) => s.kind === 'now');
+const steps = D.steps, BOX = D.near.radius, TOP = 30000;
 let on = NOW, yaw = -28 * RAD;
 
 // --- Pictures used by both the map and the block ---
